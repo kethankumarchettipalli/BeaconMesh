@@ -238,8 +238,9 @@
 .radio-wave {
   fill: none;
   stroke: oklch(0.74 0.14 205);
-  stroke-width: 1.2;
-  transform-origin: 812px 262px;
+  stroke-width: 1;
+  transform-box: fill-box;
+  transform-origin: center;
 }
 
 .radio-wave-1 {
@@ -297,7 +298,8 @@
 }
 
 .node-stage-3 {
-  transform-origin: 732px 342px;
+  transform-box: fill-box;
+  transform-origin: center;
   animation: node-stage-3-pulse 24s ease-in-out infinite;
 }
 
@@ -321,7 +323,8 @@
 }
 
 .node-stage-3-delayed {
-  transform-origin: 652px 388px;
+  transform-box: fill-box;
+  transform-origin: center;
   animation: node-stage-3-delayed-pulse 24s ease-in-out infinite;
 }
 
@@ -346,7 +349,8 @@
 }
 
 .node-beacon-horizon {
-  transform-origin: 574px 308px;
+  transform-box: fill-box;
+  transform-origin: center;
   animation: beacon-activation 24s cubic-bezier(0.2, 0.9, 0.3, 1) infinite;
 }
 
@@ -392,8 +396,9 @@
 .beacon-wave {
   fill: none;
   stroke: oklch(0.68 0.18 45);
-  stroke-width: 1.4;
-  transform-origin: 574px 308px;
+  stroke-width: 1.1;
+  transform-box: fill-box;
+  transform-origin: center;
 }
 
 .beacon-wave-1 {
@@ -425,7 +430,8 @@
 }
 
 .node-stage-4 {
-  transform-origin: 486px 332px;
+  transform-box: fill-box;
+  transform-origin: center;
   animation: node-stage-4-pulse 24s ease-in-out infinite;
 }
 

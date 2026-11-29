@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from "react";
+import { useIsMobile } from "@/hooks/use-mobile";
 /**
  * HeroCinematicAnimation
  *
  * Implements the 5-stage continuous cinematic emergency-network sequence:
  * STAGE 1 — ISOLATION: Subtle atmospheric movement, dark dramatic coastal environment.
  * STAGE 2 — SIGNAL SEARCH: Cyan radio signal pulses emitted from responder's device.
- * STAGE 3 — NODE DETECTION: Terrain relay nodes illuminate, thin paths draw in, signals propagate.
+ * STAGE 3 — NODE DETECTION: Terrain relay nodes illuminate, curved paths draw in, signals propagate.
  * STAGE 4 — BEACON ACTIVATION: Warm orange horizon beacon triggers reciprocal connection.
  * STAGE 5 — NETWORK EXPANSION: Resilient mesh forms, multi-hop packet flow, ambient breathing loop.
  *
@@ -13,74 +14,75 @@ import React, { useEffect, useState } from "react";
  */
 // Coordinates in 1000x600 viewBox, aligned with beaconmesh-hero.jpg features
 export const HERO_NODES = {
-    // Origin: Responder handheld radio antenna
-    responder: { id: "node-responder", x: 812, y: 262, label: "UNIT-01 (ALPHA)", role: "origin" },
+    // Origin: Responder handheld radio antenna tip
+    responder: { id: "node-responder", x: 766, y: 218, label: "UNIT-01 (ALPHA)", role: "origin" },
     // Stage 3 nodes: High ridge and mid-ground terrain relays
-    ridgeRelay: { id: "node-ridge", x: 732, y: 342, label: "RIDGE RELAY", role: "relay" },
-    slopePass: { id: "node-slope", x: 652, y: 388, label: "VALLEY PASS", role: "relay" },
-    // Stage 4 node: Distant coastal beacon on horizon
-    horizonBeacon: { id: "node-beacon", x: 574, y: 308, label: "BEACON-09 (HORIZON)", role: "beacon" },
+    ridgeRelay: { id: "node-ridge", x: 726, y: 344, label: "RIDGE RELAY", role: "relay" },
+    slopePass: { id: "node-slope", x: 646, y: 392, label: "VALLEY PASS", role: "relay" },
+    // Stage 4 node: Distant coastal lighthouse/beacon on horizon
+    horizonBeacon: { id: "node-beacon", x: 582, y: 274, label: "BEACON-09 (HORIZON)", role: "beacon" },
     // Stage 5 nodes: Coastal community & perimeter links
-    coastalOverlook: { id: "node-coastal", x: 486, y: 332, label: "COASTAL OUTPOST", role: "relay" },
-    harborLink: { id: "node-harbor", x: 418, y: 378, label: "SHELTER LINK", role: "community" },
-    bluffBase: { id: "node-bluff", x: 884, y: 442, label: "BLUFF SENSOR", role: "perimeter" },
+    coastalOverlook: { id: "node-coastal", x: 492, y: 318, label: "COASTAL OUTPOST", role: "relay" },
+    harborLink: { id: "node-harbor", x: 422, y: 374, label: "SHELTER LINK", role: "community" },
+    bluffBase: { id: "node-bluff", x: 874, y: 438, label: "BLUFF SENSOR", role: "perimeter" },
 };
-// Mesh paths connecting the topology
+// Curved RF propagation paths connecting the topology
 export const HERO_PATHS = [
     // Primary propagation spine (Stages 2 -> 3 -> 4)
     {
         id: "path-resp-ridge",
-        d: `M ${HERO_NODES.responder.x} ${HERO_NODES.responder.y} L ${HERO_NODES.ridgeRelay.x} ${HERO_NODES.ridgeRelay.y}`,
-        length: 113,
+        d: `M ${HERO_NODES.responder.x} ${HERO_NODES.responder.y} Q 724 278 ${HERO_NODES.ridgeRelay.x} ${HERO_NODES.ridgeRelay.y}`,
+        length: 136,
         stage: "stage-3",
     },
     {
         id: "path-ridge-slope",
-        d: `M ${HERO_NODES.ridgeRelay.x} ${HERO_NODES.ridgeRelay.y} L ${HERO_NODES.slopePass.x} ${HERO_NODES.slopePass.y}`,
-        length: 93,
+        d: `M ${HERO_NODES.ridgeRelay.x} ${HERO_NODES.ridgeRelay.y} Q 692 378 ${HERO_NODES.slopePass.x} ${HERO_NODES.slopePass.y}`,
+        length: 96,
         stage: "stage-3",
     },
     {
         id: "path-slope-beacon",
-        d: `M ${HERO_NODES.slopePass.x} ${HERO_NODES.slopePass.y} L ${HERO_NODES.horizonBeacon.x} ${HERO_NODES.horizonBeacon.y}`,
-        length: 111,
+        d: `M ${HERO_NODES.slopePass.x} ${HERO_NODES.slopePass.y} Q 598 336 ${HERO_NODES.horizonBeacon.x} ${HERO_NODES.horizonBeacon.y}`,
+        length: 138,
         stage: "stage-4",
     },
     // Reciprocal beacon branch (Stage 4)
     {
         id: "path-beacon-coastal",
-        d: `M ${HERO_NODES.horizonBeacon.x} ${HERO_NODES.horizonBeacon.y} L ${HERO_NODES.coastalOverlook.x} ${HERO_NODES.coastalOverlook.y}`,
-        length: 91,
+        d: `M ${HERO_NODES.horizonBeacon.x} ${HERO_NODES.horizonBeacon.y} Q 534 282 ${HERO_NODES.coastalOverlook.x} ${HERO_NODES.coastalOverlook.y}`,
+        length: 102,
         stage: "stage-4",
     },
     // Mesh expansion links (Stage 5)
     {
         id: "path-coastal-harbor",
-        d: `M ${HERO_NODES.coastalOverlook.x} ${HERO_NODES.coastalOverlook.y} L ${HERO_NODES.harborLink.x} ${HERO_NODES.harborLink.y}`,
-        length: 81,
+        d: `M ${HERO_NODES.coastalOverlook.x} ${HERO_NODES.coastalOverlook.y} Q 450 338 ${HERO_NODES.harborLink.x} ${HERO_NODES.harborLink.y}`,
+        length: 92,
         stage: "stage-5",
     },
     {
         id: "path-slope-harbor",
-        d: `M ${HERO_NODES.slopePass.x} ${HERO_NODES.slopePass.y} L ${HERO_NODES.harborLink.x} ${HERO_NODES.harborLink.y}`,
-        length: 234,
+        d: `M ${HERO_NODES.slopePass.x} ${HERO_NODES.slopePass.y} Q 532 406 ${HERO_NODES.harborLink.x} ${HERO_NODES.harborLink.y}`,
+        length: 230,
         stage: "stage-5",
     },
     {
         id: "path-ridge-beacon",
-        d: `M ${HERO_NODES.ridgeRelay.x} ${HERO_NODES.ridgeRelay.y} L ${HERO_NODES.horizonBeacon.x} ${HERO_NODES.horizonBeacon.y}`,
-        length: 161,
+        d: `M ${HERO_NODES.ridgeRelay.x} ${HERO_NODES.ridgeRelay.y} Q 656 292 ${HERO_NODES.horizonBeacon.x} ${HERO_NODES.horizonBeacon.y}`,
+        length: 164,
         stage: "stage-5",
     },
     {
         id: "path-resp-bluff",
-        d: `M ${HERO_NODES.responder.x} ${HERO_NODES.responder.y} L ${HERO_NODES.bluffBase.x} ${HERO_NODES.bluffBase.y}`,
-        length: 194,
+        d: `M ${HERO_NODES.responder.x} ${HERO_NODES.responder.y} Q 838 320 ${HERO_NODES.bluffBase.x} ${HERO_NODES.bluffBase.y}`,
+        length: 248,
         stage: "stage-5",
     },
 ];
 export function HeroCinematicAnimation() {
     const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
+    const isMobile = useIsMobile();
     useEffect(() => {
         if (typeof window === "undefined")
             return;
@@ -90,12 +92,15 @@ export function HeroCinematicAnimation() {
         mq.addEventListener("change", onChange);
         return () => mq.removeEventListener("change", onChange);
     }, []);
-    return (<div className={`hero-cinematic-overlay absolute inset-0 pointer-events-none select-none z-[4] ${prefersReducedMotion ? "reduced-motion" : ""}`} aria-hidden="true">
+    // Match the responsive object-position of the hero background image:
+    // Mobile (<768px) anchors right-top (object-[100%_25%]), desktop centers (lg:object-[68%_center]).
+    const svgAspectRatio = isMobile ? "xMaxYMin slice" : "xMidYMid slice";
+    return (<div className={`hero-cinematic-overlay absolute inset-0 pointer-events-none select-none z-[4] overflow-hidden ${prefersReducedMotion ? "reduced-motion" : ""}`} aria-hidden="true">
       {/* Subtle atmospheric mist light pulse across the landscape */}
       <div className="hero-atmospheric-mist absolute inset-0"/>
 
       {/* SVG Mesh and Waveform Canvas */}
-      <svg className="absolute inset-0 h-full w-full" viewBox="0 0 1000 600" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+      <svg className="absolute inset-0 h-full w-full" viewBox="0 0 1000 600" preserveAspectRatio={svgAspectRatio} xmlns="http://www.w3.org/2000/svg">
         <defs>
           {/* Subtle cyan glow filter for active signal lines and nodes */}
           <filter id="mesh-cyan-glow" x="-40%" y="-40%" width="180%" height="180%">
@@ -145,13 +150,13 @@ export function HeroCinematicAnimation() {
         <g className="mesh-paths-group">
           {HERO_PATHS.map((path) => (<React.Fragment key={path.id}>
               {/* Faint ambient baseline line (always present at low opacity for depth) */}
-              <path d={path.d} className="mesh-path-base" stroke="oklch(0.72 0.13 205)" strokeWidth="1" strokeDasharray="3 4" strokeOpacity="0.18" fill="none"/>
+              <path d={path.d} className="mesh-path-base" stroke="oklch(0.72 0.13 205)" strokeWidth="0.75" strokeDasharray="2 5" strokeOpacity="0.14" fill="none"/>
 
               {/* Progressive drawing line (illuminates as signal traverses) */}
-              <path d={path.d} className={`mesh-path-draw ${path.stage}`} stroke="oklch(0.74 0.14 205)" strokeWidth="1.5" strokeDasharray={path.length} strokeDashoffset={path.length} fill="none" filter="url(#mesh-cyan-glow)"/>
+              <path d={path.d} className={`mesh-path-draw ${path.stage}`} stroke="oklch(0.74 0.14 205)" strokeWidth="1.05" strokeOpacity="0.65" strokeLinecap="round" strokeDasharray={path.length} strokeDashoffset={path.length} fill="none" filter="url(#mesh-cyan-glow)"/>
 
               {/* Travelling signal pulse packet zipping along the path */}
-              <path d={path.d} className={`mesh-signal-packet ${path.stage}`} stroke="oklch(0.85 0.15 205)" strokeWidth="2.5" strokeDasharray={`10 ${path.length + 30}`} fill="none"/>
+              <path d={path.d} className={`mesh-signal-packet ${path.stage}`} stroke="oklch(0.88 0.14 205)" strokeWidth="1.8" strokeLinecap="round" strokeDasharray={`6 ${path.length + 34}`} fill="none" filter="url(#mesh-cyan-glow)"/>
             </React.Fragment>))}
         </g>
 
