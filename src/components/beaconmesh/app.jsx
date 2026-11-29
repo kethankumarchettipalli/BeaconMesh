@@ -263,9 +263,9 @@ function Landing() {
   return (<div className="min-h-screen bg-background text-foreground">
     <Header landing />
     <main>
-      <section className="landing-hero relative flex min-h-[calc(100svh-4rem)] items-end overflow-hidden bg-ink px-5 pb-14 pt-24 text-primary-foreground sm:px-10 lg:items-center lg:pb-20">
+      <section className="landing-hero relative flex min-h-[calc(100svh-4rem)] items-end overflow-hidden bg-ink px-5 pb-10 pt-28 text-primary-foreground sm:px-10 sm:pb-14 lg:items-center lg:pb-20 lg:pt-24">
         <div className="absolute inset-0 overflow-hidden pointer-events-none" aria-hidden="true">
-          <img src={heroImage} alt="An emergency responder searches for a signal above a storm-affected coastal community" width={1920} height={1088} fetchPriority="high" className="hero-cinematic-img absolute inset-0 h-full w-full object-cover object-[68%_center]" />
+          <img src={heroImage} alt="An emergency responder searches for a signal above a storm-affected coastal community" width={1920} height={1088} fetchPriority="high" className="hero-cinematic-img absolute inset-0 h-full w-full object-cover object-[82%_28%] sm:object-[76%_center] lg:object-[68%_center]" />
         </div>
         <div className="hero-shade absolute inset-0 pointer-events-none" aria-hidden="true" />
         <HeroCinematicAnimation />
@@ -3891,7 +3891,7 @@ function AuthPage({ path }) {
   return (<main className="grid min-h-[calc(100svh-4rem)] lg:grid-cols-[1.05fr_0.95fr]">
     {/* Left Visual Panel — Desktop Only */}
     <aside className="auth-visual relative hidden min-h-full overflow-hidden bg-ink lg:block">
-      <img src={heroImage} alt="A responder searches for a signal in a storm-affected coastal community" width={1920} height={1088} className="absolute inset-0 h-full w-full object-cover object-[70%_center]" />
+      <img src={heroImage} alt="A responder searches for a signal in a storm-affected coastal community" width={1920} height={1088} className="absolute inset-0 h-full w-full object-cover object-[82%_center]" />
       <div className="hero-shade absolute inset-0" aria-hidden="true" />
       <div className="absolute bottom-12 left-10 right-10 z-10 text-primary-foreground">
         <p className="section-kicker text-signal">OFFLINE-FIRST EMERGENCY NETWORK</p>
