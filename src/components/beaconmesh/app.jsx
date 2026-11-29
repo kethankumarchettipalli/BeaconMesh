@@ -263,7 +263,7 @@ function Landing() {
   return (<div className="min-h-screen bg-background text-foreground">
     <Header landing />
     <main>
-      <section className="landing-hero relative flex min-h-[calc(100svh-4rem)] items-end overflow-hidden bg-ink px-5 pb-10 pt-28 text-primary-foreground sm:px-10 sm:pb-14 lg:items-center lg:pb-20 lg:pt-24">
+      <section className="landing-hero relative flex min-h-[calc(100svh-4rem)] items-end overflow-hidden bg-ink px-5 pb-10 pt-28 text-white sm:px-10 sm:pb-14 lg:items-center lg:pb-20 lg:pt-24">
         <div className="absolute inset-0 overflow-hidden pointer-events-none" aria-hidden="true">
           <img src={heroImage} alt="An emergency responder searches for a signal above a storm-affected coastal community" width={1920} height={1088} fetchPriority="high" className="hero-cinematic-img absolute inset-0 h-full w-full object-cover object-[100%_25%] sm:object-[90%_center] lg:object-[68%_center]" />
         </div>
@@ -274,12 +274,12 @@ function Landing() {
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-signal" /> OFFLINE-FIRST
             EMERGENCY NETWORK
           </Pill>
-          <h1 className="mt-7 max-w-2xl font-display text-5xl font-semibold leading-[1.02] sm:text-6xl lg:text-7xl">
+          <h1 className="mt-7 max-w-2xl font-display text-5xl font-semibold leading-[1.02] text-white sm:text-6xl lg:text-7xl">
             Every signal
             <br />
             <span className="text-signal">finds its way.</span>
           </h1>
-          <p className="mt-6 max-w-xl text-base leading-7 text-primary-foreground/75 sm:text-lg">
+          <p className="mt-6 max-w-xl text-base leading-7 text-white/75 sm:text-lg">
             When the network goes quiet, people can still carry a message forward. BeaconMesh
             connects isolated communities through a resilient, human-powered mesh.
           </p>
@@ -289,17 +289,17 @@ function Landing() {
                 Explore the preview <ArrowRight />
               </Link>
             </Button>
-            <Button asChild variant="outline" size="lg" className="border-white/30 bg-white/5 text-primary-foreground hover:bg-white/10 hover:text-primary-foreground">
+            <Button asChild variant="outline" size="lg" className="border-white/30 bg-white/5 text-white hover:bg-white/10 hover:text-white">
               <Link to="/how-it-works">
                 How it works <ArrowDownRight />
               </Link>
             </Button>
           </div>
-          <p className="mt-5 text-xs text-primary-foreground/55">
+          <p className="mt-5 text-xs text-white/55">
             University prototype · Preview experience only
           </p>
         </div>
-        <div className="absolute bottom-6 right-8 hidden items-center gap-2 text-xs text-primary-foreground/70 lg:flex">
+        <div className="absolute bottom-6 right-8 hidden items-center gap-2 text-xs text-white/70 lg:flex">
           <span className="h-px w-12 bg-signal" /> A signal can travel further together
         </div>
       </section>
@@ -380,7 +380,7 @@ function Landing() {
           </div>
         </div>
       </section>
-      <section className="bg-ink px-5 py-14 text-primary-foreground sm:px-10 lg:py-20">
+      <section className="bg-ink px-5 py-14 text-white sm:px-10 lg:py-20">
         <div className="mx-auto grid max-w-6xl gap-10 lg:grid-cols-3">
           <div className="lg:col-span-1">
             <p className="section-kicker">BUILT AROUND THE RESPONSE</p>
@@ -404,7 +404,7 @@ function Landing() {
               },
             ].map(({ n, d }) => (<div key={n} className="border-t border-white/15 pt-5">
               <h3 className="font-display text-xl font-semibold">{n}</h3>
-              <p className="mt-2 text-sm leading-6 text-primary-foreground/65">{d}</p>
+              <p className="mt-2 text-sm leading-6 text-white/65">{d}</p>
             </div>))}
           </div>
         </div>
@@ -3893,7 +3893,7 @@ function AuthPage({ path }) {
     <aside className="auth-visual relative min-h-[260px] sm:min-h-[300px] overflow-hidden bg-ink lg:h-full">
       <img src={heroImage} alt="A responder searches for a signal in a storm-affected coastal community" width={1920} height={1088} className="absolute inset-0 h-full w-full object-cover object-[96%_25%] lg:object-right" />
       <div className="hero-shade absolute inset-0" aria-hidden="true" />
-      <div className="relative z-10 flex h-full flex-col justify-center px-6 py-8 text-primary-foreground sm:px-10 lg:px-12">
+      <div className="relative z-10 flex h-full flex-col justify-center px-6 py-8 text-white sm:px-10 lg:px-12">
         <div className="max-w-md">
           <Pill tone="signal">
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-signal" /> OFFLINE-FIRST EMERGENCY NETWORK
@@ -3903,7 +3903,7 @@ function AuthPage({ path }) {
             <br />
             <span className="text-signal">finds its way.</span>
           </h2>
-          <p className="mt-4 text-sm leading-6 text-primary-foreground/80 sm:text-base">
+          <p className="mt-4 text-sm leading-6 text-white/80 sm:text-base">
             When the network goes quiet, people can still carry a message forward. BeaconMesh
             connects isolated communities through a resilient, human-powered mesh.
           </p>
