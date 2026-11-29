@@ -3888,21 +3888,31 @@ function AuthPage({ path }) {
   const isSignup = path === "/signup";
   const isForgot = path === "/forgot-password";
   const isVerify = path === "/verify";
-  return (<main className="grid min-h-[calc(100svh-4rem)] lg:grid-cols-[1.05fr_0.95fr]">
-    {/* Left / Top Visual Panel */}
-    <aside className="auth-visual relative min-h-[220px] sm:min-h-[280px] overflow-hidden bg-ink lg:min-h-full">
+  return (<main className="grid min-h-[calc(100svh-4rem)] lg:h-[calc(100svh-4rem)] lg:overflow-hidden lg:grid-cols-[1.05fr_0.95fr]">
+    {/* Left / Top Visual Panel — Fixed on desktop */}
+    <aside className="auth-visual relative min-h-[260px] sm:min-h-[300px] overflow-hidden bg-ink lg:h-full">
       <img src={heroImage} alt="A responder searches for a signal in a storm-affected coastal community" width={1920} height={1088} className="absolute inset-0 h-full w-full object-cover object-[96%_25%] lg:object-right" />
       <div className="hero-shade absolute inset-0" aria-hidden="true" />
-      <div className="absolute bottom-5 left-5 right-5 z-10 text-primary-foreground lg:bottom-12 lg:left-10 lg:right-10">
-        <p className="section-kicker text-signal">OFFLINE-FIRST EMERGENCY NETWORK</p>
-        <h2 className="mt-2 max-w-lg font-display text-xl font-semibold leading-tight text-white sm:text-2xl lg:mt-3 lg:text-3xl">
-          A message should have a way to travel.
-        </h2>
+      <div className="relative z-10 flex h-full flex-col justify-center px-6 py-8 text-primary-foreground sm:px-10 lg:px-12">
+        <div className="max-w-md">
+          <Pill tone="signal">
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-signal" /> OFFLINE-FIRST EMERGENCY NETWORK
+          </Pill>
+          <h2 className="mt-5 font-display text-3xl font-semibold leading-[1.06] text-white sm:text-4xl lg:text-5xl">
+            Every signal
+            <br />
+            <span className="text-signal">finds its way.</span>
+          </h2>
+          <p className="mt-4 text-sm leading-6 text-primary-foreground/80 sm:text-base">
+            When the network goes quiet, people can still carry a message forward. BeaconMesh
+            connects isolated communities through a resilient, human-powered mesh.
+          </p>
+        </div>
       </div>
     </aside>
 
-    {/* Right Authentication Panel — Compact, Centered */}
-    <section className="flex items-center justify-center px-5 py-8 sm:px-10">
+    {/* Right Authentication Panel — Independently Scrollable on Desktop */}
+    <section className="flex items-start justify-center px-5 py-8 sm:px-10 lg:h-full lg:overflow-y-auto lg:py-10">
       <div className="w-full max-w-[440px] space-y-6">
         <div>
           <Pill tone="signal">OFFLINE-FIRST NETWORK</Pill>
