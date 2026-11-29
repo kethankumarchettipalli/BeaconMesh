@@ -270,9 +270,9 @@ function Landing() {
             muted
             loop
             playsInline
-            preload="metadata"
+            preload="auto"
             poster={heroImage}
-            className="hero-bg-video absolute inset-0 h-full w-full object-cover object-[100%_25%] sm:object-[90%_center] lg:object-[68%_center]"
+            className="hero-bg-video absolute inset-0 h-full w-full object-cover object-[78%_25%] sm:object-[80%_center] lg:object-center"
           >
             <source src={heroVideo} type="video/mp4" />
           </video>
@@ -281,7 +281,7 @@ function Landing() {
             alt=""
             width={1920}
             height={1088}
-            className="hero-bg-fallback hidden absolute inset-0 h-full w-full object-cover object-[100%_25%] sm:object-[90%_center] lg:object-[68%_center]"
+            className="hero-bg-fallback hidden absolute inset-0 h-full w-full object-cover object-[78%_25%] sm:object-[80%_center] lg:object-center"
           />
         </div>
         <div className="hero-shade absolute inset-0 pointer-events-none" aria-hidden="true" />

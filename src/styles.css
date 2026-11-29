@@ -126,11 +126,17 @@
   background:
     linear-gradient(
       90deg,
-      oklch(0.13 0.035 245 / 0.94) 0%,
-      oklch(0.13 0.035 245 / 0.72) 45%,
-      oklch(0.13 0.035 245 / 0.12) 100%
+      oklch(0.12 0.032 245 / 0.84) 0%,
+      oklch(0.12 0.032 245 / 0.44) 38%,
+      oklch(0.12 0.032 245 / 0.04) 72%,
+      transparent 100%
     ),
-    linear-gradient(0deg, oklch(0.13 0.035 245 / 0.82) 0%, oklch(0.13 0.035 245 / 0.35) 38%, transparent 62%);
+    linear-gradient(0deg, oklch(0.12 0.032 245 / 0.68) 0%, oklch(0.12 0.032 245 / 0.2) 26%, transparent 48%);
+}
+
+.hero-bg-video {
+  transform: translateZ(0);
+  backface-visibility: hidden;
 }
 
 /* ========================================================= */
