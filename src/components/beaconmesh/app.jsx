@@ -14,7 +14,6 @@ import heroVideo from "@/assets/Background16_9.mp4";
 import { useAuth, evaluateRoleAuthorization } from "@/lib/auth-context";
 import { LoginForm, SignupForm, VerifyEmailForm, ForgotPasswordForm } from "./auth-forms";
 import { RegistrationWizard } from "./registration-wizard";
-import { HeroCinematicAnimation } from "./hero-cinematic-animation";
 import { WORKSPACE_ROUTES } from "@/lib/auth-types";
 import { createEmergencyReport, getUserIncidents, getAllIncidents, updateIncidentStatus, subscribeToIncidents, appendIncidentTimelineEvent, subscribeToIncidentTimeline, } from "@/lib/services/incident-service";
 import { createAndVerifySafeZone, subscribeToSafeZones, } from "@/lib/services/safezone-service";
@@ -286,7 +285,6 @@ function Landing() {
           />
         </div>
         <div className="hero-shade absolute inset-0 pointer-events-none" aria-hidden="true" />
-        <HeroCinematicAnimation />
         <div className="relative z-10 max-w-3xl">
           <Pill tone="signal">
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-signal" /> OFFLINE-FIRST
