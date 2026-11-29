@@ -596,6 +596,12 @@
 
 /* Reduced motion support */
 @media (prefers-reduced-motion: reduce) {
+  .hero-bg-video {
+    display: none !important;
+  }
+  .hero-bg-fallback {
+    display: block !important;
+  }
   .hero-cinematic-img {
     animation: none !important;
     transform: none !important;

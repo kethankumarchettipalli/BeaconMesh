@@ -10,6 +10,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import beaconIcon from "@/assets/beacon-network-icon.png.asset.json";
 import beaconWordmark from "@/assets/beaconmesh-wordmark.png.asset.json";
 import heroImage from "@/assets/beaconmesh-hero.jpg";
+import heroVideo from "@/assets/Background16_9.mp4";
 import { useAuth, evaluateRoleAuthorization } from "@/lib/auth-context";
 import { LoginForm, SignupForm, VerifyEmailForm, ForgotPasswordForm } from "./auth-forms";
 import { RegistrationWizard } from "./registration-wizard";
@@ -265,7 +266,24 @@ function Landing() {
     <main>
       <section className="landing-hero relative flex min-h-[calc(100svh-4rem)] items-end overflow-hidden bg-ink px-5 pb-10 pt-28 text-white sm:px-10 sm:pb-14 lg:items-center lg:pb-20 lg:pt-24">
         <div className="absolute inset-0 overflow-hidden pointer-events-none" aria-hidden="true">
-          <img src={heroImage} alt="An emergency responder searches for a signal above a storm-affected coastal community" width={1920} height={1088} fetchPriority="high" className="hero-cinematic-img absolute inset-0 h-full w-full object-cover object-[100%_25%] sm:object-[90%_center] lg:object-[68%_center]" />
+          <video
+            autoPlay
+            muted
+            loop
+            playsInline
+            preload="metadata"
+            poster={heroImage}
+            className="hero-bg-video absolute inset-0 h-full w-full object-cover object-[100%_25%] sm:object-[90%_center] lg:object-[68%_center]"
+          >
+            <source src={heroVideo} type="video/mp4" />
+          </video>
+          <img
+            src={heroImage}
+            alt=""
+            width={1920}
+            height={1088}
+            className="hero-bg-fallback hidden absolute inset-0 h-full w-full object-cover object-[100%_25%] sm:object-[90%_center] lg:object-[68%_center]"
+          />
         </div>
         <div className="hero-shade absolute inset-0 pointer-events-none" aria-hidden="true" />
         <HeroCinematicAnimation />
