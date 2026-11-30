@@ -1547,6 +1547,41 @@ export async function reactivateUserAccount(targetUid) {
 }
 
 /**
+ * Permanently delete a non-Administrator user's Firebase Auth account and Firestore profile document.
+ */
+export async function deleteUserAccount(targetUid) {
+    const admin = await assertActiveAdministrator();
+    if (!targetUid) {
+        throw new Error("Target user UID is required.");
+    }
+    if (targetUid === admin.uid) {
+        throw new Error("Administrators cannot delete their own account.");
+    }
+    const targetSnap = await getDoc(doc(db, "users", targetUid));
+    if (targetSnap.exists() && targetSnap.data().commandLevel === "ADMINISTRATOR") {
+        throw new Error("Authorization error: Cannot delete an Administrator account.");
+    }
+    const currentUser = auth?.currentUser;
+    if (!currentUser) {
+        throw new Error("Authentication required to delete a user account.");
+    }
+    const idToken = await currentUser.getIdToken();
+    const response = await fetch("/api/delete-user-account", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({ targetUid }),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+        throw new Error(payload?.error || `Failed to delete user account (${response.status}).`);
+    }
+    return payload;
+}
+
+/**
  * Fetch immutable administrative audit logs for a target user (or invitationId).
  */
 export async function fetchAccountAuditHistory(targetUid, invitationId = null) {

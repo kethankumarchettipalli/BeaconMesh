@@ -18,7 +18,7 @@ import { WORKSPACE_ROUTES } from "@/lib/auth-types";
 import { createEmergencyReport, getUserIncidents, getAllIncidents, updateIncidentStatus, subscribeToIncidents, appendIncidentTimelineEvent, subscribeToIncidentTimeline, } from "@/lib/services/incident-service";
 import { createAndVerifySafeZone, subscribeToSafeZones, } from "@/lib/services/safezone-service";
 import { getResponderProfile, setResponderAvailability, } from "@/lib/services/responder-service";
-import { computeIncidentAggregates, getOperationalUserDirectory, fetchPendingResponderApplications, approveResponderApplication, rejectResponderApplication, fetchRecentApplicationReviews, createPersonnelInvitation, sendPersonnelInvitationEmail, buildInvitationUrl, fetchPersonnelInvitations, revokePersonnelInvitation, suspendUserAccount, reactivateUserAccount, fetchAccountAuditHistory, fetchReviewById, assignIncidentAtomic, completeIncidentAtomic, respondToAssignmentOffer, updateResponderFieldProgress, verifyAndCloseIncident, subscribeToResponderAssignments, subscribeToIncidentAssignments, RESPONDER_FIELD_SEQUENCE, } from "@/lib/services/command-service";
+import { computeIncidentAggregates, getOperationalUserDirectory, fetchPendingResponderApplications, approveResponderApplication, rejectResponderApplication, fetchRecentApplicationReviews, createPersonnelInvitation, sendPersonnelInvitationEmail, buildInvitationUrl, fetchPersonnelInvitations, revokePersonnelInvitation, suspendUserAccount, reactivateUserAccount, deleteUserAccount, fetchAccountAuditHistory, fetchReviewById, assignIncidentAtomic, completeIncidentAtomic, respondToAssignmentOffer, updateResponderFieldProgress, verifyAndCloseIncident, subscribeToResponderAssignments, subscribeToIncidentAssignments, RESPONDER_FIELD_SEQUENCE, } from "@/lib/services/command-service";
 import { initAutoSync, flushOutbox } from "@/lib/services/sync-service";
 import { NotificationCenter } from "./notification-center";
 import { subscribeToUserNotifications, markNotificationAsRead, markAllNotificationsAsRead } from "@/lib/services/notification-service";
@@ -589,9 +589,10 @@ function DashboardContent({ path, role, incidents, setIncidents, rawIncidents = 
   const [manageAuditLogs, setManageAuditLogs] = useState([]);
   const [manageApprovalRecord, setManageApprovalRecord] = useState(null);
   const [manageLoadingAudit, setManageLoadingAudit] = useState(false);
-  const [manageActionMode, setManageActionMode] = useState(null); // "suspend" | "reactivate" | null
+  const [manageActionMode, setManageActionMode] = useState(null); // "suspend" | "reactivate" | "delete" | null
   const [suspendReason, setSuspendReason] = useState("");
   const [manageSubmitting, setManageSubmitting] = useState(false);
+  const [manageError, setManageError] = useState(null);
   const [reviewModal, setReviewModal] = useState(null);
   const [reviewSubtype, setReviewSubtype] = useState("VOLUNTEER");
   const [rejectionReason, setRejectionReason] = useState("");
@@ -3027,30 +3028,100 @@ function DashboardContent({ path, role, incidents, setIncidents, rawIncidents = 
                     </Button>
                   </div>
                 </div>
-              ) : (
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <Button type="button" size="sm" variant="outline" onClick={() => setManagedUser(null)}>
-                    Close
-                  </Button>
-                  {isTargetSuspended ? (
+              ) : manageActionMode === "delete" ? (
+                <div className="rounded-md border border-destructive/30 bg-destructive/10 p-3.5 space-y-3">
+                  <p className="font-semibold text-destructive">
+                    Permanently Delete Account — {managedUser.displayName}
+                  </p>
+                  <p className="text-muted-foreground">
+                    This permanently deletes the user&apos;s Firestore profile document and Firebase Authentication account. This action cannot be undone.
+                  </p>
+                  <div className="flex flex-wrap justify-end gap-2">
                     <Button
                       type="button"
                       size="sm"
-                      className="bg-safe hover:bg-safe/90 text-white"
-                      onClick={() => setManageActionMode("reactivate")}
+                      variant="outline"
+                      disabled={manageSubmitting}
+                      onClick={() => {
+                        setManageActionMode(null);
+                        setManageError(null);
+                      }}
                     >
-                      Reactivate Account
+                      Cancel
                     </Button>
-                  ) : (
                     <Button
                       type="button"
                       size="sm"
                       variant="destructive"
-                      onClick={() => setManageActionMode("suspend")}
+                      disabled={manageSubmitting}
+                      onClick={async () => {
+                        setManageSubmitting(true);
+                        setManageError(null);
+                        try {
+                          await deleteUserAccount(managedUser.uid);
+                          setReviewFeedback({
+                            type: "success",
+                            text: `Account ${managedUser.displayName} permanently deleted from Firestore and Firebase Auth.`,
+                          });
+                          setManagedUser(null);
+                          setManageActionMode(null);
+                          await refreshUsersAndApplications();
+                        } catch (err) {
+                          const msg = err?.message || "Failed to delete user account.";
+                          setManageError(msg);
+                          setReviewFeedback({
+                            type: "error",
+                            text: msg,
+                          });
+                        } finally {
+                          setManageSubmitting(false);
+                        }
+                      }}
                     >
-                      Suspend Account
+                      {manageSubmitting ? "Deleting..." : "Confirm Delete Account"}
                     </Button>
+                  </div>
+                  {manageError && (
+                    <div role="alert" className="rounded border border-destructive/40 bg-background/90 px-3 py-2 text-xs text-destructive">
+                      {manageError}
+                    </div>
                   )}
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Button type="button" size="sm" variant="outline" onClick={() => { setManagedUser(null); setManageError(null); }}>
+                    Close
+                  </Button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {isTargetSuspended ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="bg-safe hover:bg-safe/90 text-white"
+                        onClick={() => { setManageActionMode("reactivate"); setManageError(null); }}
+                      >
+                        Reactivate Account
+                      </Button>
+                    ) : (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="destructive"
+                        onClick={() => { setManageActionMode("suspend"); setManageError(null); }}
+                      >
+                        Suspend Account
+                      </Button>
+                    )}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      onClick={() => { setManageActionMode("delete"); setManageError(null); }}
+                    >
+                      Delete Account
+                    </Button>
+                  </div>
                 </div>
               )}
             </div>
@@ -3466,30 +3537,100 @@ function DashboardContent({ path, role, incidents, setIncidents, rawIncidents = 
                     </Button>
                   </div>
                 </div>
-              ) : (
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <Button type="button" size="sm" variant="outline" onClick={() => setManagedUser(null)}>
-                    Close
-                  </Button>
-                  {isTargetSuspended ? (
+              ) : manageActionMode === "delete" ? (
+                <div className="rounded-md border border-destructive/30 bg-destructive/10 p-3.5 space-y-3">
+                  <p className="font-semibold text-destructive">
+                    Permanently Delete Account — {managedUser.displayName}
+                  </p>
+                  <p className="text-muted-foreground">
+                    This permanently deletes the user&apos;s Firestore profile document and Firebase Authentication account. This action cannot be undone.
+                  </p>
+                  <div className="flex flex-wrap justify-end gap-2">
                     <Button
                       type="button"
                       size="sm"
-                      className="bg-safe hover:bg-safe/90 text-white"
-                      onClick={() => setManageActionMode("reactivate")}
+                      variant="outline"
+                      disabled={manageSubmitting}
+                      onClick={() => {
+                        setManageActionMode(null);
+                        setManageError(null);
+                      }}
                     >
-                      Reactivate Account
+                      Cancel
                     </Button>
-                  ) : (
                     <Button
                       type="button"
                       size="sm"
                       variant="destructive"
-                      onClick={() => setManageActionMode("suspend")}
+                      disabled={manageSubmitting}
+                      onClick={async () => {
+                        setManageSubmitting(true);
+                        setManageError(null);
+                        try {
+                          await deleteUserAccount(managedUser.uid);
+                          setReviewFeedback({
+                            type: "success",
+                            text: `Account ${managedUser.displayName} permanently deleted from Firestore and Firebase Auth.`,
+                          });
+                          setManagedUser(null);
+                          setManageActionMode(null);
+                          await refreshUsersAndApplications();
+                        } catch (err) {
+                          const msg = err?.message || "Failed to delete user account.";
+                          setManageError(msg);
+                          setReviewFeedback({
+                            type: "error",
+                            text: msg,
+                          });
+                        } finally {
+                          setManageSubmitting(false);
+                        }
+                      }}
                     >
-                      Suspend Account
+                      {manageSubmitting ? "Deleting..." : "Confirm Delete Account"}
                     </Button>
+                  </div>
+                  {manageError && (
+                    <div role="alert" className="rounded border border-destructive/40 bg-background/90 px-3 py-2 text-xs text-destructive">
+                      {manageError}
+                    </div>
                   )}
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Button type="button" size="sm" variant="outline" onClick={() => { setManagedUser(null); setManageError(null); }}>
+                    Close
+                  </Button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {isTargetSuspended ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="bg-safe hover:bg-safe/90 text-white"
+                        onClick={() => { setManageActionMode("reactivate"); setManageError(null); }}
+                      >
+                        Reactivate Account
+                      </Button>
+                    ) : (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="destructive"
+                        onClick={() => { setManageActionMode("suspend"); setManageError(null); }}
+                      >
+                        Suspend Account
+                      </Button>
+                    )}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      onClick={() => { setManageActionMode("delete"); setManageError(null); }}
+                    >
+                      Delete Account
+                    </Button>
+                  </div>
                 </div>
               )}
             </div>
