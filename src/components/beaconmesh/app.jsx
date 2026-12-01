@@ -579,6 +579,7 @@ function DashboardContent({ path, role, incidents, setIncidents, rawIncidents = 
   const [szPickingCoords, setSzPickingCoords] = useState(false);
   const [szSubmitting, setSzSubmitting] = useState(false);
   const [szDeleteConfirmId, setSzDeleteConfirmId] = useState(null);
+  const [selectedSafeZone, setSelectedSafeZone] = useState(null);
   const [szAddressVerified, setSzAddressVerified] = useState(false);
   const [szVerifyingAddress, setSzVerifyingAddress] = useState(false);
   const [szFormError, setSzFormError] = useState(null);
@@ -1656,6 +1657,7 @@ function DashboardContent({ path, role, incidents, setIncidents, rawIncidents = 
                   if (Number.isFinite(lat) && Number.isFinite(lon)) {
                     setMapFocusLocation({ latitude: lat, longitude: lon, zoom: 16, nonce: Date.now() });
                   }
+                  setSelectedSafeZone(zone);
                   setMessage(`${zone.name} selected (${zone.location?.address || zone.location?.locality || "Vijayawada"}). Capacity: ${zone.availableCapacity ?? zone.capacity ?? "Standby"}. Status: ${zone.operationalStatus}.`);
                 }}
                 className="flex w-full items-start gap-3 text-left"
@@ -1728,6 +1730,144 @@ function DashboardContent({ path, role, incidents, setIncidents, rawIncidents = 
           {message || "Verified public disaster relief infrastructure · Vijayawada, NTR District, Andhra Pradesh."}
         </p>
       </aside>
+
+      {selectedSafeZone && (() => {
+        const z = selectedSafeZone;
+        const lat = Number(z.location?.latitude);
+        const lon = Number(z.location?.longitude);
+        const hasCoords = Number.isFinite(lat) && Number.isFinite(lon);
+        const detailBody = (
+          <div className="space-y-4 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center rounded bg-safe/15 px-2 py-0.5 font-medium text-safe">
+                ✓ {z.verificationStatus || "VERIFIED"}
+              </span>
+              <span className="inline-flex items-center rounded border border-border bg-muted/40 px-2 py-0.5 font-semibold text-foreground">
+                Status: {z.operationalStatus || "OPEN"}
+              </span>
+              {z.capacity ? (
+                <span className="inline-flex items-center rounded border border-border bg-muted/40 px-2 py-0.5 text-muted-foreground">
+                  Capacity: {z.availableCapacity ?? z.capacity} / {z.capacity}
+                </span>
+              ) : null}
+            </div>
+
+            <div className="rounded-md border border-border bg-muted/20 p-3.5 space-y-2">
+              <p className="font-semibold uppercase tracking-wider text-muted-foreground text-[0.65rem]">Location & Coordinates</p>
+              <div className="grid gap-1.5 sm:grid-cols-2">
+                <div className="sm:col-span-2">
+                  <span className="text-muted-foreground">Address: </span>
+                  <span className="font-medium text-foreground">{z.location?.address || "Not specified"}</span>
+                </div>
+                <div>
+                  <span className="text-muted-foreground">Locality: </span>
+                  <span className="font-medium text-foreground">{z.location?.locality || "Central"}</span>
+                </div>
+                <div>
+                  <span className="text-muted-foreground">City / District: </span>
+                  <span className="font-medium text-foreground">
+                    {z.location?.city || "Vijayawada"}, {z.location?.district || "NTR District"}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-muted-foreground">State / Country: </span>
+                  <span className="font-medium text-foreground">
+                    {z.location?.state || "Andhra Pradesh"}, {z.location?.country || "India"}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-muted-foreground">Coordinates: </span>
+                  <code className="font-mono text-foreground">
+                    {hasCoords ? `${lat.toFixed(5)}, ${lon.toFixed(5)}` : "Unavailable"}
+                  </code>
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-md border border-border bg-muted/20 p-3.5 space-y-2">
+              <p className="font-semibold uppercase tracking-wider text-muted-foreground text-[0.65rem]">Facilities & Description</p>
+              <p className="text-foreground leading-relaxed">
+                {z.description || "Designated emergency relief shelter."}
+              </p>
+              {Array.isArray(z.facilities) && z.facilities.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {z.facilities.map((fac) => (
+                    <span key={fac} className="rounded-full border border-border bg-background px-2.5 py-0.5 text-[11px] font-medium text-foreground">
+                      {fac}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="rounded-md border border-border bg-muted/20 p-3.5 space-y-1">
+              <p className="font-semibold uppercase tracking-wider text-muted-foreground text-[0.65rem]">Verification & Provenance</p>
+              <p><span className="text-muted-foreground">Authority: </span><span className="text-foreground">{z.sourceName || "Disaster Management Authority"}</span></p>
+              {z.sourceReference && (
+                <p><span className="text-muted-foreground">Reference: </span><code className="font-mono text-foreground">{z.sourceReference}</code></p>
+              )}
+              {z.id && (
+                <p><span className="text-muted-foreground">Zone ID: </span><code className="font-mono text-foreground">{z.id}</code></p>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <Button type="button" size="sm" variant="outline" onClick={() => setSelectedSafeZone(null)}>
+                Close
+              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                {hasCoords && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setMapFocusLocation({ latitude: lat, longitude: lon, zoom: 17, nonce: Date.now() });
+                      setSelectedSafeZone(null);
+                    }}
+                  >
+                    Focus on Map
+                  </Button>
+                )}
+                {command && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => {
+                      setSelectedSafeZone(null);
+                      openEditSafeZone(z);
+                    }}
+                  >
+                    Edit Safe Zone
+                  </Button>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+
+        return isMobile ? (
+          <Sheet open={Boolean(selectedSafeZone)} onOpenChange={(open) => { if (!open) setSelectedSafeZone(null); }}>
+            <SheetContent side="bottom" className="max-h-[88vh] overflow-y-auto pb-[env(safe-area-inset-bottom)]">
+              <SheetHeader>
+                <SheetTitle>{z.name}</SheetTitle>
+                <SheetDescription>{z.location?.locality || "Vijayawada"} · {z.operationalStatus || "OPEN"}</SheetDescription>
+              </SheetHeader>
+              <div className="mt-4">{detailBody}</div>
+            </SheetContent>
+          </Sheet>
+        ) : (
+          <Dialog open={Boolean(selectedSafeZone)} onOpenChange={(open) => { if (!open) setSelectedSafeZone(null); }}>
+            <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
+              <DialogHeader>
+                <DialogTitle>{z.name}</DialogTitle>
+                <DialogDescription>{z.location?.locality || "Vijayawada"} · {z.operationalStatus || "OPEN"}</DialogDescription>
+              </DialogHeader>
+              {detailBody}
+            </DialogContent>
+          </Dialog>
+        );
+      })()}
     </div>);
   }
   if (path.endsWith("/profile")) {
