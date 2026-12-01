@@ -5,6 +5,7 @@ import { NOTIFICATION_EVENTS, createNotificationIdempotent } from "./notificatio
 let isSyncing = false;
 let activeFlushPromise = null;
 let listenersInitialized = false;
+const memoryOutbox = [];
 /**
  * Enqueue a mutation into the local IndexedDB Outbox
  */
@@ -19,13 +20,18 @@ export async function enqueueOutboxItem(actionType, collection, docId, payload) 
         attempts: 0,
         createdAt: new Date().toISOString(),
     };
+    let queuedInIndexedDb = false;
     if (localDb) {
         try {
             await localDb.outbox.put(item);
+            queuedInIndexedDb = true;
         }
         catch (err) {
             console.warn("[SyncService] Failed to queue item to local outbox:", err);
         }
+    }
+    if (!queuedInIndexedDb) {
+        memoryOutbox.push(item);
     }
     // Attempt immediate flush if currently online
     if (typeof navigator !== "undefined" && navigator.onLine) {
@@ -49,8 +55,6 @@ async function runFlushOutbox() {
     if (isSyncing)
         return { processed: 0, failed: 0, lastError: null };
     const localDb = getLocalDb();
-    if (!localDb)
-        return { processed: 0, failed: 0, lastError: null };
     if (!isFirebaseConfigured || !db) {
         // Running in offline/preview mode without cloud credentials
         return { processed: 0, failed: 0, lastError: null };
@@ -64,7 +68,8 @@ async function runFlushOutbox() {
     let failed = 0;
     let lastError = null;
     try {
-        const queue = await localDb.outbox.orderBy("createdAt").toArray();
+        const dbQueue = localDb ? await localDb.outbox.orderBy("createdAt").toArray() : [];
+        const queue = [...dbQueue, ...memoryOutbox];
         for (const item of queue) {
             try {
                 const docRef = doc(db, item.collection, item.docId);
@@ -165,8 +170,8 @@ async function runFlushOutbox() {
                 }
                 // Update corresponding local records if needed
                 if (item.actionType === "CREATE_INCIDENT") {
-                    const localInc = await localDb.incidents.get(item.docId);
-                    if (localInc) {
+                    const localInc = localDb ? await localDb.incidents.get(item.docId) : null;
+                    if (localDb && localInc) {
                         await localDb.incidents.update(item.docId, {
                             syncStatus: "SYNCED",
                             status: "Waiting for connection",
@@ -190,8 +195,8 @@ async function runFlushOutbox() {
                     }
                 }
                 else if (item.actionType === "UPDATE_INCIDENT_STATUS") {
-                    const localInc = await localDb.incidents.get(item.docId);
-                    if (localInc) {
+                    const localInc = localDb ? await localDb.incidents.get(item.docId) : null;
+                    if (localDb && localInc) {
                         const updates = {
                             syncStatus: "SYNCED",
                             syncError: null,
@@ -203,7 +208,13 @@ async function runFlushOutbox() {
                     }
                 }
                 // Remove from outbox upon successful cloud commit
-                await localDb.outbox.delete(item.id);
+                if (localDb) {
+                    await localDb.outbox.delete(item.id).catch(() => {});
+                }
+                const memIdx = memoryOutbox.findIndex((m) => m.id === item.id);
+                if (memIdx !== -1) {
+                    memoryOutbox.splice(memIdx, 1);
+                }
                 processed++;
             }
             catch (err) {
@@ -211,13 +222,15 @@ async function runFlushOutbox() {
                 console.warn(`[SyncService] Failed to sync outbox item ${item.id}:`, err);
                 const errMsg = err instanceof Error ? err.message : String(err);
                 lastError = errMsg;
-                await localDb.outbox.update(item.id, {
-                    attempts: item.attempts + 1,
-                    lastAttemptAt: new Date().toISOString(),
-                    lastError: errMsg,
-                });
+                if (localDb) {
+                    await localDb.outbox.update(item.id, {
+                        attempts: item.attempts + 1,
+                        lastAttemptAt: new Date().toISOString(),
+                        lastError: errMsg,
+                    }).catch(() => {});
+                }
                 // Mark local incident as SYNC_FAILED with error details so UI informs the user honestly
-                if (item.actionType === "CREATE_INCIDENT" || item.actionType === "UPDATE_INCIDENT_STATUS") {
+                if (localDb && (item.actionType === "CREATE_INCIDENT" || item.actionType === "UPDATE_INCIDENT_STATUS")) {
                     const localInc = await localDb.incidents.get(item.docId);
                     if (localInc && localInc.syncStatus !== "SYNCED") {
                         await localDb.incidents.update(item.docId, {
