@@ -7,6 +7,7 @@ import { Layers, Eye, Ruler, Columns, LocateFixed, RefreshCw, AlertTriangle, X, 
 import { ROLE_GIS_POLICIES, DEFAULT_GIS_VIEW, } from "@/lib/gis/gis-config";
 import { MapViewContainer } from "./MapViewContainer";
 import { SceneViewContainer } from "./SceneViewContainer";
+import { LeafletStreetsMap } from "./LeafletStreetsMap";
 import { CommandModeSelector } from "./CommandModeSelector";
 import { CoordinateHUD } from "./CoordinateHUD";
 import { ImageryInspector } from "./ImageryInspector";
@@ -118,6 +119,14 @@ export const BeaconMapConsole = ({ role = "CITIZEN", incidents = [], safeZones =
             simulationLayer: simLayer,
         };
         setViewRevision((r) => r + 1);
+    }, []);
+    const handleLeafletViewReady = useCallback((viewAdapter) => {
+        currentViewRef.current = viewAdapter;
+        operationalLayersRef.current = {
+            safeZonesLayer: null,
+            incidentsLayer: null,
+            simulationLayer: null,
+        };
     }, []);
     // Update Safe Zone Graphics when safeZones or viewRevision changes
     useEffect(() => {
@@ -342,8 +351,8 @@ export const BeaconMapConsole = ({ role = "CITIZEN", incidents = [], safeZones =
         }
     };
     return (<div className={`relative w-full overflow-hidden rounded-xl border border-border bg-card shadow-sm ${compact ? "min-h-[260px] h-64" : "h-full min-h-[500px]"} ${className}`}>
-      {/* 2D vs 3D Viewport Switching */}
-      {!compact && dimension === "3d" && policy.allowedDimensions.includes("3d") ? (<SceneViewContainer basemapMode={basemapMode} onViewStateChange={setViewState} onMapClick={handleMapClick} onViewReady={handleViewReady}/>) : (<MapViewContainer basemapMode={basemapMode} onViewStateChange={setViewState} onMapClick={handleMapClick} onInspectCenter={handleInspectCenter} isInspectionMode={isInspectionMode} onToggleInspectionMode={() => setIsInspectionMode(!isInspectionMode)} isOverzoomAllowed={isOverzoomAllowed} onToggleOverzoom={() => setIsOverzoomAllowed(!isOverzoomAllowed)} showControls={!compact} onViewReady={handleViewReady}/>)}
+      {/* 2D vs 3D Viewport Switching (Streets uses Leaflet Maps) */}
+      {basemapMode === "streets" ? (<LeafletStreetsMap role={role} incidents={incidents} safeZones={safeZones} activeUserId={activeUserId} layerConfigs={layerConfigs} initialCenter={viewState.center} initialZoom={viewState.zoom} onViewStateChange={setViewState} onMapClick={handleMapClick} onViewReady={handleLeafletViewReady} showControls={!compact}/>) : !compact && dimension === "3d" && policy.allowedDimensions.includes("3d") ? (<SceneViewContainer basemapMode={basemapMode} onViewStateChange={setViewState} onMapClick={handleMapClick} onViewReady={handleViewReady}/>) : (<MapViewContainer basemapMode={basemapMode} onViewStateChange={setViewState} onMapClick={handleMapClick} onInspectCenter={handleInspectCenter} isInspectionMode={isInspectionMode} onToggleInspectionMode={() => setIsInspectionMode(!isInspectionMode)} isOverzoomAllowed={isOverzoomAllowed} onToggleOverzoom={() => setIsOverzoomAllowed(!isOverzoomAllowed)} showControls={!compact} onViewReady={handleViewReady}/>)}
 
       {/* Compact Viewport Header vs Full Top Floating Control Bar */}
       {compact ? (<div className="absolute inset-x-3 top-3 z-20 flex items-center justify-between pointer-events-none">
