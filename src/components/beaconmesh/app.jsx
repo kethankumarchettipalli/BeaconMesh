@@ -16,7 +16,8 @@ import { RegistrationWizard } from "./registration-wizard";
 import { HeroCinematicAnimation } from "./hero-cinematic-animation";
 import { WORKSPACE_ROUTES } from "@/lib/auth-types";
 import { createEmergencyReport, getUserIncidents, getAllIncidents, updateIncidentStatus, subscribeToIncidents, appendIncidentTimelineEvent, subscribeToIncidentTimeline, } from "@/lib/services/incident-service";
-import { createAndVerifySafeZone, subscribeToSafeZones, } from "@/lib/services/safezone-service";
+import { createAndVerifySafeZone, updateSafeZone, deleteSafeZone, subscribeToSafeZones, } from "@/lib/services/safezone-service";
+import { verifyAndGeocodeAddress, reverseGeocodeCoordinates } from "@/lib/gis/geolocation-service";
 import { getResponderProfile, setResponderAvailability, } from "@/lib/services/responder-service";
 import { computeIncidentAggregates, getOperationalUserDirectory, fetchPendingResponderApplications, approveResponderApplication, rejectResponderApplication, fetchRecentApplicationReviews, createPersonnelInvitation, sendPersonnelInvitationEmail, buildInvitationUrl, fetchPersonnelInvitations, revokePersonnelInvitation, suspendUserAccount, reactivateUserAccount, deleteUserAccount, fetchAccountAuditHistory, fetchReviewById, assignIncidentAtomic, completeIncidentAtomic, respondToAssignmentOffer, updateResponderFieldProgress, verifyAndCloseIncident, subscribeToResponderAssignments, subscribeToIncidentAssignments, RESPONDER_FIELD_SEQUENCE, } from "@/lib/services/command-service";
 import { initAutoSync, flushOutbox } from "@/lib/services/sync-service";
@@ -57,15 +58,19 @@ export function toDisplayIncident(rec) {
   return {
     id: rec.id,
     type: rec.category,
+    title: rec.title || rec.category,
     place: rec.location?.addressLabel ||
       (hasCoords
         ? `GPS (${rec.location.latitude.toFixed(4)}, ${rec.location.longitude.toFixed(4)})`
         : (rec.place || "Location not specified")),
+    location: rec.location || null,
     time: formatRelativeTime(rec.createdAt),
     status: rec.status,
     priority: rec.severity,
+    severity: rec.severity,
     description: rec.description,
     reporterId: rec.reporterId,
+    reportedBy: rec.createdBy || rec.reporterId,
     assignedResponderId: rec.assignedResponderId || null,
     assignedResponderIds: rec.assignedResponderIds || (rec.assignedResponderId ? [rec.assignedResponderId] : []),
     notes: rec.notes || null,
@@ -569,6 +574,27 @@ function DashboardContent({ path, role, incidents, setIncidents, rawIncidents = 
   const [manualAddress, setManualAddress] = useState("");
   const [gpsCoords, setGpsCoords] = useState(null);
   const [safeZones, setSafeZones] = useState([]);
+  const [szEditorOpen, setSzEditorOpen] = useState(false);
+  const [szEditingId, setSzEditingId] = useState(null);
+  const [szPickingCoords, setSzPickingCoords] = useState(false);
+  const [szSubmitting, setSzSubmitting] = useState(false);
+  const [szDeleteConfirmId, setSzDeleteConfirmId] = useState(null);
+  const [szAddressVerified, setSzAddressVerified] = useState(false);
+  const [szVerifyingAddress, setSzVerifyingAddress] = useState(false);
+  const [szFormError, setSzFormError] = useState(null);
+  const [mapFocusLocation, setMapFocusLocation] = useState(null);
+  const [szForm, setSzForm] = useState({
+    name: "",
+    address: "",
+    locality: "",
+    latitude: "16.5062",
+    longitude: "80.6480",
+    capacity: "500",
+    availableCapacity: "500",
+    operationalStatus: "OPEN",
+    facilities: "Shelter, Drinking Water, First Aid",
+    description: "",
+  });
   const [operationalUsers, setOperationalUsers] = useState([]);
   const [pendingApplications, setPendingApplications] = useState([]);
   const [recentReviews, setRecentReviews] = useState([]);
@@ -1242,92 +1268,468 @@ function DashboardContent({ path, role, incidents, setIncidents, rawIncidents = 
       </div>
       {selected && (<IncidentDialog incident={selected} onClose={() => setSelected(null)} onStatus={setStatus} onAssign={handleAssignResponder} onCloseIncident={handleCloseIncident} onResponderDecision={handleResponderDecision} onResponderFieldStep={handleResponderFieldStep} responders={operationalUsers} isCommand={command} viewerRole={role} viewerUid={user?.uid} assignments={myAssignments} assignmentsStatus={assignmentsStatus} actionLoading={actionLoading} />)}
     </section>);
-  if (path.includes("safe-zones") || path.endsWith("/map") || path.endsWith("field-map"))
-    return (<div className="grid gap-7 xl:grid-cols-[minmax(0,1fr)_340px]">
+  if (path.includes("safe-zones") || path.endsWith("/map") || path.endsWith("field-map")) {
+    const openCreateSafeZone = () => {
+      setSzEditingId(null);
+      setSzDeleteConfirmId(null);
+      setSzPickingCoords(false);
+      setSzAddressVerified(false);
+      setSzFormError(null);
+      setSzForm({
+        name: "",
+        address: "",
+        locality: "",
+        latitude: "16.5062",
+        longitude: "80.6480",
+        capacity: "500",
+        availableCapacity: "500",
+        operationalStatus: "OPEN",
+        facilities: "Shelter, Drinking Water, First Aid",
+        description: "",
+      });
+      setSzEditorOpen(true);
+    };
+    const openEditSafeZone = (zone) => {
+      setSzEditingId(zone.id);
+      setSzDeleteConfirmId(null);
+      setSzPickingCoords(false);
+      setSzAddressVerified(true);
+      setSzFormError(null);
+      setSzForm({
+        name: zone.name || "",
+        address: zone.location?.address || "",
+        locality: zone.location?.locality || "",
+        latitude: String(zone.location?.latitude ?? 16.5062),
+        longitude: String(zone.location?.longitude ?? 80.648),
+        capacity: String(zone.capacity ?? 500),
+        availableCapacity: String(zone.availableCapacity ?? zone.capacity ?? 500),
+        operationalStatus: zone.operationalStatus || "OPEN",
+        facilities: Array.isArray(zone.facilities) ? zone.facilities.join(", ") : "Shelter, Drinking Water",
+        description: zone.description || "",
+      });
+      setSzEditorOpen(true);
+    };
+    const handleMarkIncidentOnMap = async ({ category: incCat, severity: incSev, place: incPlace, description: incDesc, latitude, longitude }) => {
+      const record = await createEmergencyReport({
+        reporterId: user?.uid,
+        reporterNameSnapshot: profile?.displayName || user?.displayName || "Command",
+        reporterContact: profile?.phoneNumber || undefined,
+        category: incCat,
+        description: incDesc,
+        severity: incSev,
+        location: {
+          latitude,
+          longitude,
+          accuracyMeters: 5,
+          source: "MAP_PIN",
+          addressLabel: incPlace,
+          country: "India",
+        },
+      });
+      const displayInc = toDisplayIncident(record);
+      setIncidents((prev) => [displayInc, ...prev]);
+      if (typeof navigator !== "undefined" && navigator.onLine && user?.uid) {
+        const syncRes = await flushOutbox();
+        if (syncRes.failed > 0) {
+          setMessage(`Incident ${record.id} marked locally; sync pending (${syncRes.lastError || "retry queued"}).`);
+        }
+        else {
+          setIncidents((prev) => prev.map((item) => (item.id === record.id ? { ...item, syncStatus: "SYNCED", status: "Waiting for connection", syncError: null } : item)));
+          setMessage(`Incident ${record.id} marked on live map and published.`);
+        }
+      }
+      if (onRefresh) onRefresh();
+    };
+    return (<div className="grid gap-7 xl:grid-cols-[minmax(0,1fr)_360px]">
       <Suspense fallback={<div className="flex h-[680px] w-full items-center justify-center rounded-xl border border-border bg-card">
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <div className="h-4 w-4 animate-spin rounded-full border-2 border-signal border-t-transparent" />
           <span>Loading Map Console...</span>
         </div>
       </div>}>
-        <BeaconMapConsole role={role} incidents={incidents} safeZones={safeZones} activeUserId={user?.uid} className="h-[680px] w-full" />
+        <BeaconMapConsole
+          role={role}
+          incidents={incidents}
+          safeZones={safeZones}
+          activeUserId={user?.uid}
+          className="h-[680px] w-full"
+          onMarkIncident={command ? handleMarkIncidentOnMap : undefined}
+          isPickingLocation={command && szPickingCoords}
+          focusLocation={mapFocusLocation}
+          onPickLocation={async (coords) => {
+            setSzPickingCoords(false);
+            setSzFormError(null);
+            setSzForm((prev) => ({
+              ...prev,
+              latitude: coords.latitude.toFixed(5),
+              longitude: coords.longitude.toFixed(5),
+            }));
+            const rev = await reverseGeocodeCoordinates(coords.latitude, coords.longitude);
+            if (rev.verified) {
+              setSzForm((prev) => ({
+                ...prev,
+                address: rev.address || prev.address,
+                locality: rev.locality || prev.locality,
+              }));
+            }
+            setSzAddressVerified(true);
+            setMapFocusLocation({ latitude: coords.latitude, longitude: coords.longitude, zoom: 16, nonce: Date.now() });
+            setMessage(`Selected map location: ${coords.latitude.toFixed(5)}, ${coords.longitude.toFixed(5)}`);
+          }}
+        />
       </Suspense>
-      <aside className="space-y-5">
-        <div>
-          <p className="section-kicker">VERIFIED LOCATIONS</p>
-          <h3 className="mt-2 font-display text-xl font-semibold">Vijayawada Safe Zones</h3>
-          <p className="mt-1 text-xs text-muted-foreground">NTR District, Andhra Pradesh, India</p>
+      <aside className="space-y-4">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <p className="section-kicker">VERIFIED LOCATIONS</p>
+            <h3 className="mt-1 font-display text-xl font-semibold">Vijayawada Safe Zones</h3>
+            <p className="mt-0.5 text-xs text-muted-foreground">NTR District, Andhra Pradesh, India</p>
+          </div>
+          {command && !szEditorOpen && (
+            <Button size="sm" variant="outline" className="shrink-0 text-xs" onClick={openCreateSafeZone}>
+              + Add Zone
+            </Button>
+          )}
         </div>
-        {safeZones.length > 0 ? (safeZones.map((zone) => {
-          const Icon = zone.facilities?.some((f) => f.toLowerCase().includes("medical"))
-            ? Cross
-            : Shield;
-          return (<button key={zone.id || zone.name} onClick={() => setMessage(`${zone.name} selected (${zone.location?.address || zone.location?.locality || "Vijayawada"}). Capacity: ${zone.availableCapacity ?? zone.capacity ?? "Standby"}. Status: ${zone.operationalStatus}.`)} className="flex w-full items-start gap-3 border-b border-border py-4 text-left transition-colors hover:bg-muted/30">
-            <Icon className="mt-0.5 h-4 w-4 text-signal shrink-0" />
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm font-semibold truncate">{zone.name}</span>
-              <span className="mt-1 block text-xs text-muted-foreground">
-                {zone.location?.locality ? `${zone.location.locality}, ` : ""}
-                {zone.location?.city || "Vijayawada"} · {zone.operationalStatus}
-              </span>
-              <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                <span className="inline-flex items-center text-[10px] bg-safe/15 text-safe font-medium px-1.5 py-0.5 rounded">
-                  ✓ {zone.verificationStatus}
-                </span>
-                {zone.capacity ? (<span className="text-[10px] text-muted-foreground">
-                  Cap: {zone.availableCapacity ?? zone.capacity}/{zone.capacity}
-                </span>) : null}
-              </span>
-            </span>
-          </button>);
-        })) : (<div className="py-8 text-center border-b border-border">
-          <p className="text-sm font-medium text-muted-foreground">
-            No verified safe zones currently published for this operational sector.
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Awaiting official emergency shelter verification from Disaster Management.
-          </p>
-        </div>)}
-        {command && (<div className="border border-border p-3 rounded-md bg-muted/20">
-          <p className="text-xs font-semibold uppercase text-signal">Command Action</p>
-          <Button size="sm" variant="outline" className="mt-2 w-full text-xs" onClick={async () => {
-            const name = window.prompt("Enter new Verified Safe Zone Name (Vijayawada):");
-            if (name && name.trim()) {
+
+        {command && szEditorOpen && (
+          <form
+            className="rounded-lg border border-border bg-muted/20 p-3.5 space-y-2.5"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setSzFormError(null);
+              if (!szForm.name.trim()) {
+                setSzFormError("Safe zone name is required.");
+                return;
+              }
+              let latNum = Number(szForm.latitude);
+              let lonNum = Number(szForm.longitude);
+              let resolvedAddress = szForm.address.trim();
+              let resolvedLocality = szForm.locality.trim() || "Central";
+              let resolvedCity = "Vijayawada";
+              let resolvedDistrict = "NTR District";
+              let resolvedState = "Andhra Pradesh";
+
+              // Address Intelligence: verify & geocode typed addresses so random text cannot be saved
+              if (!szAddressVerified) {
+                const queryAddress = [resolvedAddress, resolvedLocality !== "Central" ? resolvedLocality : ""].filter(Boolean).join(", ");
+                if (!queryAddress) {
+                  setSzFormError("Enter a real street/landmark address and click Verify, or use Pick to select a location on the map.");
+                  return;
+                }
+                setSzVerifyingAddress(true);
+                const geo = await verifyAndGeocodeAddress(queryAddress);
+                setSzVerifyingAddress(false);
+                if (!geo.verified) {
+                  setSzFormError(geo.error);
+                  return;
+                }
+                latNum = geo.latitude;
+                lonNum = geo.longitude;
+                resolvedAddress = geo.formattedAddress || resolvedAddress;
+                resolvedLocality = geo.locality || resolvedLocality;
+                resolvedCity = geo.city || resolvedCity;
+                resolvedDistrict = geo.district || resolvedDistrict;
+                resolvedState = geo.state || resolvedState;
+                setSzForm((p) => ({
+                  ...p,
+                  address: resolvedAddress,
+                  locality: resolvedLocality,
+                  latitude: latNum.toFixed(5),
+                  longitude: lonNum.toFixed(5),
+                }));
+                setSzAddressVerified(true);
+              }
+
+              if (!Number.isFinite(latNum) || !Number.isFinite(lonNum)) {
+                setSzFormError("Valid numeric latitude and longitude are required.");
+                return;
+              }
+              const capNum = Math.max(1, Number(szForm.capacity) || 500);
+              const availNum = Math.max(0, Math.min(capNum, Number(szForm.availableCapacity) ?? capNum));
+              setSzSubmitting(true);
               try {
-                const newZone = await createAndVerifySafeZone({
-                  name: name.trim(),
+                const payload = {
+                  name: szForm.name.trim(),
+                  description: szForm.description.trim() || "Designated emergency relief shelter.",
                   location: {
-                    latitude: 16.5062,
-                    longitude: 80.648,
-                    address: "Vijayawada Emergency Sector",
-                    locality: "Central",
-                    city: "Vijayawada",
-                    district: "NTR District",
-                    state: "Andhra Pradesh",
+                    latitude: latNum,
+                    longitude: lonNum,
+                    address: resolvedAddress || `${latNum.toFixed(4)}, ${lonNum.toFixed(4)}`,
+                    locality: resolvedLocality,
+                    city: resolvedCity,
+                    district: resolvedDistrict,
+                    state: resolvedState,
                     country: "India",
                   },
-                  facilities: ["Shelter", "Drinking Water", "First Aid"],
-                  capacity: 500,
-                  availableCapacity: 500,
-                  operationalStatus: "OPEN",
+                  facilities: szForm.facilities.split(",").map((s) => s.trim()).filter(Boolean),
+                  capacity: capNum,
+                  availableCapacity: availNum,
+                  operationalStatus: szForm.operationalStatus,
                   sourceName: "Command Authority Field Verification",
-                }, user?.uid || "command-coordinator");
-                setSafeZones([newZone, ...safeZones]);
-                setMessage(`Safe zone "${newZone.name}" verified and published to network.`);
+                };
+                if (szEditingId) {
+                  const updated = await updateSafeZone(szEditingId, payload, user?.uid || "command-coordinator");
+                  setSafeZones((prev) => prev.map((z) => (z.id === szEditingId ? updated : z)));
+                  setMessage(`Safe zone "${updated.name}" updated.`);
+                }
+                else {
+                  const created = await createAndVerifySafeZone(payload, user?.uid || "command-coordinator");
+                  setSafeZones((prev) => [created, ...prev.filter((z) => z.id !== created.id)]);
+                  setMessage(`Safe zone "${created.name}" verified and marked on live map.`);
+                }
+                setMapFocusLocation({ latitude: latNum, longitude: lonNum, zoom: 16, nonce: Date.now() });
+                setSzEditorOpen(false);
+                setSzEditingId(null);
+                setSzPickingCoords(false);
               }
               catch (err) {
-                setMessage(`Failed to add safe zone: ${err.message}`);
+                setSzFormError(err?.message || "Failed to save safe zone.");
               }
-            }
-          }}>
-            + Add Verified Safe Zone
-          </Button>
-        </div>)}
+              finally {
+                setSzSubmitting(false);
+              }
+            }}
+          >
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-semibold uppercase text-signal">
+                {szEditingId ? "Edit Safe Zone" : "New Verified Safe Zone"}
+              </p>
+              <button
+                type="button"
+                className="text-xs text-muted-foreground hover:text-foreground"
+                onClick={() => { setSzEditorOpen(false); setSzEditingId(null); setSzPickingCoords(false); }}
+              >
+                Cancel
+              </button>
+            </div>
+            <Input
+              placeholder="Safe zone name *"
+              value={szForm.name}
+              onChange={(e) => setSzForm((p) => ({ ...p, name: e.target.value }))}
+              className="h-8 text-xs"
+              required
+            />
+            <div className="grid grid-cols-[1fr_auto] gap-1.5 items-center">
+              <Input
+                placeholder="Street, landmark, or area (e.g. Benz Circle) *"
+                value={szForm.address}
+                onChange={(e) => {
+                  setSzForm((p) => ({ ...p, address: e.target.value }));
+                  setSzAddressVerified(false);
+                  setSzFormError(null);
+                }}
+                className="h-8 text-xs"
+              />
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={szVerifyingAddress || !szForm.address.trim()}
+                className="h-8 px-2.5 text-[11px]"
+                onClick={async () => {
+                  setSzFormError(null);
+                  setSzVerifyingAddress(true);
+                  const queryText = [szForm.address.trim(), szForm.locality.trim()].filter(Boolean).join(", ");
+                  const geo = await verifyAndGeocodeAddress(queryText);
+                  setSzVerifyingAddress(false);
+                  if (!geo.verified) {
+                    setSzAddressVerified(false);
+                    setSzFormError(geo.error);
+                    return;
+                  }
+                  setSzForm((p) => ({
+                    ...p,
+                    address: geo.formattedAddress || p.address,
+                    locality: geo.locality || p.locality,
+                    latitude: geo.latitude.toFixed(5),
+                    longitude: geo.longitude.toFixed(5),
+                  }));
+                  setSzAddressVerified(true);
+                  setMapFocusLocation({ latitude: geo.latitude, longitude: geo.longitude, zoom: 16, nonce: Date.now() });
+                }}
+              >
+                {szVerifyingAddress ? "Checking..." : "Verify"}
+              </Button>
+            </div>
+            <Input
+              placeholder="Locality / Neighborhood"
+              value={szForm.locality}
+              onChange={(e) => {
+                setSzForm((p) => ({ ...p, locality: e.target.value }));
+                setSzAddressVerified(false);
+              }}
+              className="h-8 text-xs"
+            />
+            {szAddressVerified && (
+              <p className="text-[11px] font-medium text-safe">
+                ✓ Address verified on map ({szForm.latitude}, {szForm.longitude})
+              </p>
+            )}
+            {szFormError && (
+              <p role="alert" className="text-[11px] text-urgent">
+                {szFormError}
+              </p>
+            )}
+            <div className="grid grid-cols-[1fr_1fr_auto] gap-1.5 items-center">
+              <Input
+                placeholder="Latitude"
+                value={szForm.latitude}
+                onChange={(e) => setSzForm((p) => ({ ...p, latitude: e.target.value }))}
+                className="h-8 text-xs font-mono"
+              />
+              <Input
+                placeholder="Longitude"
+                value={szForm.longitude}
+                onChange={(e) => setSzForm((p) => ({ ...p, longitude: e.target.value }))}
+                className="h-8 text-xs font-mono"
+              />
+              <Button
+                type="button"
+                size="sm"
+                variant={szPickingCoords ? "default" : "outline"}
+                className="h-8 px-2 text-[11px]"
+                onClick={() => setSzPickingCoords((v) => !v)}
+                title="Click on the map to fill coordinates"
+              >
+                {szPickingCoords ? "Picking..." : "Pick"}
+              </Button>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              <select
+                value={szForm.operationalStatus}
+                onChange={(e) => setSzForm((p) => ({ ...p, operationalStatus: e.target.value }))}
+                className="h-8 rounded-md border border-border bg-background px-2 text-xs"
+              >
+                <option value="OPEN">OPEN</option>
+                <option value="LIMITED">LIMITED</option>
+                <option value="FULL">FULL</option>
+                <option value="CLOSED">CLOSED</option>
+              </select>
+              <Input
+                type="number"
+                min={1}
+                placeholder="Capacity"
+                value={szForm.capacity}
+                onChange={(e) => setSzForm((p) => ({ ...p, capacity: e.target.value }))}
+                className="h-8 text-xs"
+              />
+              <Input
+                type="number"
+                min={0}
+                placeholder="Avail."
+                value={szForm.availableCapacity}
+                onChange={(e) => setSzForm((p) => ({ ...p, availableCapacity: e.target.value }))}
+                className="h-8 text-xs"
+              />
+            </div>
+            <Input
+              placeholder="Facilities (comma separated)"
+              value={szForm.facilities}
+              onChange={(e) => setSzForm((p) => ({ ...p, facilities: e.target.value }))}
+              className="h-8 text-xs"
+            />
+            <Textarea
+              placeholder="Description (optional)"
+              value={szForm.description}
+              onChange={(e) => setSzForm((p) => ({ ...p, description: e.target.value }))}
+              rows={2}
+              className="text-xs"
+            />
+            <Button type="submit" size="sm" className="w-full text-xs" disabled={szSubmitting || szVerifyingAddress}>
+              {szVerifyingAddress ? "Verifying address..." : szSubmitting ? "Saving..." : szEditingId ? "Update Safe Zone" : "Create & Publish Safe Zone"}
+            </Button>
+          </form>
+        )}
+
+        <div className="max-h-[470px] overflow-y-auto divide-y divide-border">
+          {safeZones.length > 0 ? (safeZones.map((zone) => {
+            const Icon = zone.facilities?.some((f) => f.toLowerCase().includes("medical"))
+              ? Cross
+              : Shield;
+            return (<div key={zone.id || zone.name} className="py-3.5 transition-colors hover:bg-muted/20">
+              <button
+                type="button"
+                onClick={() => {
+                  const lat = Number(zone.location?.latitude);
+                  const lon = Number(zone.location?.longitude);
+                  if (Number.isFinite(lat) && Number.isFinite(lon)) {
+                    setMapFocusLocation({ latitude: lat, longitude: lon, zoom: 16, nonce: Date.now() });
+                  }
+                  setMessage(`${zone.name} selected (${zone.location?.address || zone.location?.locality || "Vijayawada"}). Capacity: ${zone.availableCapacity ?? zone.capacity ?? "Standby"}. Status: ${zone.operationalStatus}.`);
+                }}
+                className="flex w-full items-start gap-3 text-left"
+              >
+                <Icon className="mt-0.5 h-4 w-4 text-signal shrink-0" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold truncate">{zone.name}</span>
+                  <span className="mt-1 block text-xs text-muted-foreground">
+                    {zone.location?.locality ? `${zone.location.locality}, ` : ""}
+                    {zone.location?.city || "Vijayawada"} · {zone.operationalStatus}
+                  </span>
+                  <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex items-center text-[10px] bg-safe/15 text-safe font-medium px-1.5 py-0.5 rounded">
+                      ✓ {zone.verificationStatus}
+                    </span>
+                    {zone.capacity ? (<span className="text-[10px] text-muted-foreground">
+                      Cap: {zone.availableCapacity ?? zone.capacity}/{zone.capacity}
+                    </span>) : null}
+                  </span>
+                </span>
+              </button>
+              {command && (
+                <div className="mt-2 pl-7 flex flex-wrap items-center gap-2">
+                  <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-[11px]" onClick={() => openEditSafeZone(zone)}>
+                    Edit
+                  </Button>
+                  {szDeleteConfirmId === zone.id ? (
+                    <>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="destructive"
+                        className="h-6 px-2 text-[11px]"
+                        onClick={async () => {
+                          try {
+                            await deleteSafeZone(zone.id);
+                            setSafeZones((prev) => prev.filter((z) => z.id !== zone.id));
+                            setSzDeleteConfirmId(null);
+                            setMessage(`Safe zone "${zone.name}" deleted.`);
+                          }
+                          catch (err) {
+                            setMessage(`Failed to delete safe zone: ${err?.message || "Unknown error"}`);
+                          }
+                        }}
+                      >
+                        Confirm Delete
+                      </Button>
+                      <Button type="button" size="sm" variant="ghost" className="h-6 px-2 text-[11px]" onClick={() => setSzDeleteConfirmId(null)}>
+                        Cancel
+                      </Button>
+                    </>
+                  ) : (
+                    <Button type="button" size="sm" variant="ghost" className="h-6 px-2 text-[11px] text-destructive hover:text-destructive" onClick={() => setSzDeleteConfirmId(zone.id)}>
+                      Delete
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>);
+          })) : (<div className="py-8 text-center">
+            <p className="text-sm font-medium text-muted-foreground">
+              No verified safe zones currently published for this operational sector.
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Awaiting official emergency shelter verification from Disaster Management.
+            </p>
+          </div>)}
+        </div>
         <p role="status" className="text-xs text-muted-foreground">
           {message || "Verified public disaster relief infrastructure · Vijayawada, NTR District, Andhra Pradesh."}
         </p>
       </aside>
     </div>);
+  }
   if (path.endsWith("/profile")) {
     const activeRoleLabel = profile?.role === "COMMAND"
       ? `Command · ${profile.commandLevel || "COORDINATOR"}`

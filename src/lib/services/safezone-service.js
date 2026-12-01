@@ -1,4 +1,4 @@
-import { collection, getDocs, query, where, doc, setDoc, onSnapshot, serverTimestamp, } from "firebase/firestore";
+import { collection, getDocs, query, where, doc, setDoc, deleteDoc, onSnapshot, serverTimestamp, } from "firebase/firestore";
 import { auth, db, isFirebaseConfigured } from "../firebase";
 import { getLocalDb } from "../db/dexie-db";
 import { validateSafeZonePayload } from "../types/data-models";
@@ -147,8 +147,12 @@ export function subscribeToSafeZones(onUpdate, onError) {
             unsubscribe = onSnapshot(q, (snap) => {
                 if (!isSubscribed)
                     return;
-                const zones = [];
-                snap.forEach((d) => zones.push(d.data()));
+                const deduped = new Map();
+                snap.forEach((d) => {
+                    const item = d.data();
+                    if (item?.id) deduped.set(item.id, item);
+                });
+                const zones = Array.from(deduped.values()).sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
                 if (zones.length > 0) {
                     onUpdate(zones);
                     const localDb = getLocalDb();
@@ -225,4 +229,84 @@ export async function createAndVerifySafeZone(data, verifierUid) {
         });
     }
     return record;
+}
+/**
+ * Update an existing safe zone (Authorized Command workflow)
+ */
+export async function updateSafeZone(safeZoneId, updates, updaterUid) {
+    if (!safeZoneId) {
+        throw new Error("Safe zone ID is required.");
+    }
+    const validation = validateSafeZonePayload(updates);
+    if (!validation.valid) {
+        throw new Error(validation.errors.join(" "));
+    }
+    const now = new Date().toISOString();
+    const record = {
+        id: safeZoneId,
+        name: updates.name.trim(),
+        description: updates.description?.trim() || "Designated emergency relief shelter.",
+        location: {
+            latitude: Number(updates.location.latitude),
+            longitude: Number(updates.location.longitude),
+            address: updates.location.address?.trim() || "Vijayawada",
+            locality: updates.location.locality?.trim() || "Central",
+            city: updates.location.city?.trim() || "Vijayawada",
+            district: updates.location.district?.trim() || "NTR District",
+            state: updates.location.state?.trim() || "Andhra Pradesh",
+            country: "India",
+        },
+        facilities: Array.isArray(updates.facilities) && updates.facilities.length > 0
+            ? updates.facilities
+            : ["Shelter", "Drinking Water"],
+        capacity: Number(updates.capacity) || 500,
+        availableCapacity: updates.availableCapacity !== undefined && updates.availableCapacity !== null
+            ? Number(updates.availableCapacity)
+            : Number(updates.capacity) || 500,
+        operationalStatus: updates.operationalStatus || "OPEN",
+        verificationStatus: updates.verificationStatus || "VERIFIED",
+        sourceName: updates.sourceName || "Command Authority Field Verification",
+        sourceReference: updates.sourceReference || `CMD-VERIFIED-${Date.now()}`,
+        verifiedBy: updates.verifiedBy || updaterUid || "command-coordinator",
+        verifiedAt: updates.verifiedAt || now,
+        updatedAt: now,
+    };
+    const localDb = getLocalDb();
+    if (localDb) {
+        try {
+            await localDb.safeZones.put(record);
+        }
+        catch {
+            // ignore
+        }
+    }
+    if (isFirebaseConfigured && db && auth?.currentUser) {
+        const docRef = doc(db, "safezones", safeZoneId);
+        await setDoc(docRef, {
+            ...record,
+            updatedAt: serverTimestamp(),
+        }, { merge: true });
+    }
+    return record;
+}
+/**
+ * Delete a safe zone (Authorized Command workflow)
+ */
+export async function deleteSafeZone(safeZoneId) {
+    if (!safeZoneId) {
+        throw new Error("Safe zone ID is required.");
+    }
+    const localDb = getLocalDb();
+    if (localDb) {
+        try {
+            await localDb.safeZones.delete(safeZoneId);
+        }
+        catch {
+            // ignore
+        }
+    }
+    if (isFirebaseConfigured && db && auth?.currentUser) {
+        await deleteDoc(doc(db, "safezones", safeZoneId));
+    }
+    return { id: safeZoneId, deleted: true };
 }

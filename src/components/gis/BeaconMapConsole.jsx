@@ -3,7 +3,7 @@ import GraphicsLayer from "@arcgis/core/layers/GraphicsLayer.js";
 import Graphic from "@arcgis/core/Graphic.js";
 import Point from "@arcgis/core/geometry/Point.js";
 import Polygon from "@arcgis/core/geometry/Polygon.js";
-import { Layers, Eye, Ruler, Columns, LocateFixed, RefreshCw, } from "lucide-react";
+import { Layers, Eye, Ruler, Columns, LocateFixed, RefreshCw, AlertTriangle, X, } from "lucide-react";
 import { ROLE_GIS_POLICIES, DEFAULT_GIS_VIEW, } from "@/lib/gis/gis-config";
 import { MapViewContainer } from "./MapViewContainer";
 import { SceneViewContainer } from "./SceneViewContainer";
@@ -15,7 +15,7 @@ import { ComparisonView } from "./ComparisonView";
 import { MeasurementTools } from "./MeasurementTools";
 import { getDeviceLocation } from "@/lib/gis/geolocation-service";
 import { INITIAL_SAFE_ZONES } from "@/lib/services/safezone-service";
-export const BeaconMapConsole = ({ role = "CITIZEN", incidents = [], safeZones = INITIAL_SAFE_ZONES, activeUserId, className = "", compact = false, }) => {
+export const BeaconMapConsole = ({ role = "CITIZEN", incidents = [], safeZones = INITIAL_SAFE_ZONES, activeUserId, className = "", compact = false, onMarkIncident, isPickingLocation = false, onPickLocation, focusLocation = null, }) => {
     const policy = ROLE_GIS_POLICIES[role] || ROLE_GIS_POLICIES.CITIZEN;
     // Mode States
     const [dimension, setDimension] = useState(policy.allowedDimensions.includes("3d") ? "2d" : "2d");
@@ -38,6 +38,14 @@ export const BeaconMapConsole = ({ role = "CITIZEN", incidents = [], safeZones =
     const [activeInspectPoint, setActiveInspectPoint] = useState(null);
     const [gpsLoading, setGpsLoading] = useState(false);
     const [gpsMessage, setGpsMessage] = useState(null);
+    const [isMarkIncidentMode, setIsMarkIncidentMode] = useState(false);
+    const [pendingIncidentCoords, setPendingIncidentCoords] = useState(null);
+    const [markCategory, setMarkCategory] = useState("Medical");
+    const [markSeverity, setMarkSeverity] = useState("Critical");
+    const [markPlace, setMarkPlace] = useState("");
+    const [markDescription, setMarkDescription] = useState("");
+    const [markSubmitting, setMarkSubmitting] = useState(false);
+    const [markError, setMarkError] = useState(null);
     // Active view reference (MapView or SceneView)
     const currentViewRef = useRef(null);
     const operationalLayersRef = useRef({
@@ -118,9 +126,9 @@ export const BeaconMapConsole = ({ role = "CITIZEN", incidents = [], safeZones =
             return;
         layer.removeAll();
         safeZones.forEach((sz) => {
-            const lat = sz.location?.latitude;
-            const lon = sz.location?.longitude;
-            if (typeof lat !== "number" || typeof lon !== "number")
+            const lat = Number(sz.location?.latitude);
+            const lon = Number(sz.location?.longitude);
+            if (!Number.isFinite(lat) || !Number.isFinite(lon))
                 return;
             const isMedical = sz.facilities?.some((f) => f.toLowerCase().includes("medical") || f.toLowerCase().includes("hospital"));
             const point = new Point({ latitude: lat, longitude: lon });
@@ -158,6 +166,19 @@ export const BeaconMapConsole = ({ role = "CITIZEN", incidents = [], safeZones =
             layer.add(graphic);
         });
     }, [safeZones, viewRevision]);
+    // Pan/zoom map smoothly when focusLocation changes (e.g. Safe Zone created, edited, or clicked)
+    useEffect(() => {
+        if (!focusLocation || !currentViewRef.current)
+            return;
+        const lat = Number(focusLocation.latitude);
+        const lon = Number(focusLocation.longitude);
+        if (!Number.isFinite(lat) || !Number.isFinite(lon))
+            return;
+        void currentViewRef.current.goTo({
+            center: [lon, lat],
+            zoom: focusLocation.zoom || 15,
+        });
+    }, [focusLocation]);
     // Update Incident Graphics when incidents or viewRevision changes
     useEffect(() => {
         const layer = operationalLayersRef.current.incidentsLayer;
@@ -166,14 +187,15 @@ export const BeaconMapConsole = ({ role = "CITIZEN", incidents = [], safeZones =
         layer.removeAll();
         // Enforce role-based privacy
         const filteredIncidents = role === "CITIZEN"
-            ? incidents.filter((inc) => inc.reportedBy === activeUserId)
+            ? incidents.filter((inc) => inc.reportedBy === activeUserId || inc.reporterId === activeUserId)
             : incidents;
         filteredIncidents.forEach((inc) => {
             const lat = inc.location?.latitude;
             const lon = inc.location?.longitude;
             if (typeof lat !== "number" || typeof lon !== "number")
                 return;
-            const isCritical = inc.severity === "CRITICAL";
+            const sevText = String(inc.severity || inc.priority || "High");
+            const isCritical = sevText.toUpperCase() === "CRITICAL";
             const markerColor = isCritical ? [239, 68, 68, 0.9] : [245, 158, 11, 0.9]; // red vs amber
             const point = new Point({ latitude: lat, longitude: lon });
             const graphic = new Graphic({
@@ -190,8 +212,8 @@ export const BeaconMapConsole = ({ role = "CITIZEN", incidents = [], safeZones =
                 },
                 attributes: {
                     id: inc.id,
-                    title: inc.title || inc.category,
-                    severity: inc.severity,
+                    title: inc.title || inc.category || inc.type || "Incident",
+                    severity: sevText,
                     status: inc.status,
                     description: inc.description || "No description provided.",
                 },
@@ -277,8 +299,18 @@ export const BeaconMapConsole = ({ role = "CITIZEN", incidents = [], safeZones =
             }
         });
     }, [layerConfigs]);
-    // Map Click handler (Inspection mode click)
+    // Map Click handler (Safe Zone picker, Admin Incident Marking, or Inspection mode click)
     const handleMapClick = (coords) => {
+        if (isPickingLocation && onPickLocation) {
+            onPickLocation(coords);
+            return;
+        }
+        if (role === "COMMAND" && isMarkIncidentMode && onMarkIncident) {
+            setPendingIncidentCoords(coords);
+            setMarkPlace(`Map Pin (${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)})`);
+            setMarkError(null);
+            return;
+        }
         if (isInspectionMode || isInspectorOpen) {
             setActiveInspectPoint(coords);
             setIsInspectorOpen(true);
@@ -369,6 +401,19 @@ export const BeaconMapConsole = ({ role = "CITIZEN", incidents = [], safeZones =
             <span>Comparison</span>
           </button>)}
 
+        {/* Mark Incident Button (Command / Admin Only) */}
+        {role === "COMMAND" && onMarkIncident && (<button type="button" onClick={() => {
+                    const next = !isMarkIncidentMode;
+                    setIsMarkIncidentMode(next);
+                    if (!next) {
+                        setPendingIncidentCoords(null);
+                        setMarkError(null);
+                    }
+                }} className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold shadow-md backdrop-blur-md transition-colors ${isMarkIncidentMode ? "border-urgent bg-urgent text-white" : "border-border/80 bg-background/95 text-foreground hover:bg-muted"}`} title="Click on map to mark a new emergency incident">
+            <AlertTriangle className="h-3.5 w-3.5"/>
+            <span>{isMarkIncidentMode ? "Cancel Mark" : "Mark Incident"}</span>
+          </button>)}
+
         {/* Real Device GPS Locate Button */}
         <button type="button" onClick={handleLocateUser} disabled={gpsLoading} className="flex items-center gap-1.5 rounded-lg border border-border/80 bg-background/95 px-2.5 py-1.5 text-xs font-semibold text-foreground shadow-md backdrop-blur-md hover:bg-muted transition-colors disabled:opacity-50" title="Locate via Real Device GPS">
           {gpsLoading ? (<RefreshCw className="h-3.5 w-3.5 animate-spin text-signal"/>) : (<LocateFixed className="h-3.5 w-3.5 text-signal"/>)}
@@ -398,5 +443,104 @@ export const BeaconMapConsole = ({ role = "CITIZEN", incidents = [], safeZones =
 
       {/* Dual Comparison Modal */}
       {!compact && (<ComparisonView isOpen={isComparisonOpen} onClose={() => setIsComparisonOpen(false)} initialCenter={viewState.center} initialZoom={viewState.zoom}/>)}
+
+      {/* Map-Click Prompt Banner */}
+      {!compact && (isPickingLocation || (isMarkIncidentMode && !pendingIncidentCoords)) && (<div className="pointer-events-none absolute inset-x-0 top-16 z-20 flex justify-center px-4">
+          <div className="rounded-full border border-signal/50 bg-background/95 px-3.5 py-1.5 text-xs font-medium text-foreground shadow-md backdrop-blur-md">
+            {isPickingLocation
+                ? "Click anywhere on the map to set Safe Zone coordinates"
+                : "Click anywhere on the map to mark an incident location"}
+          </div>
+        </div>)}
+
+      {/* Admin Mark Incident on Map Form Overlay */}
+      {!compact && role === "COMMAND" && isMarkIncidentMode && pendingIncidentCoords && (<div className="absolute right-4 top-16 z-30 w-80 max-w-[calc(100%-2rem)] rounded-xl border border-border bg-background/95 p-4 shadow-xl backdrop-blur-md">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-urgent">Mark Incident on Map</p>
+              <p className="mt-0.5 text-[11px] font-mono text-muted-foreground">
+                {pendingIncidentCoords.latitude.toFixed(5)}°N, {pendingIncidentCoords.longitude.toFixed(5)}°E
+              </p>
+            </div>
+            <button type="button" onClick={() => {
+                    setPendingIncidentCoords(null);
+                    setIsMarkIncidentMode(false);
+                    setMarkError(null);
+                }} className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Close incident marker form">
+              <X className="h-4 w-4"/>
+            </button>
+          </div>
+          <form className="mt-3 space-y-2.5" onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!markDescription.trim() || markDescription.trim().length < 5) {
+                        setMarkError("Please enter a description of at least 5 characters.");
+                        return;
+                    }
+                    setMarkSubmitting(true);
+                    setMarkError(null);
+                    try {
+                        await onMarkIncident({
+                            category: markCategory,
+                            severity: markSeverity,
+                            place: markPlace.trim() || `Map Pin (${pendingIncidentCoords.latitude.toFixed(4)}, ${pendingIncidentCoords.longitude.toFixed(4)})`,
+                            description: markDescription.trim(),
+                            latitude: pendingIncidentCoords.latitude,
+                            longitude: pendingIncidentCoords.longitude,
+                        });
+                        setMarkDescription("");
+                        setPendingIncidentCoords(null);
+                        setIsMarkIncidentMode(false);
+                    }
+                    catch (err) {
+                        setMarkError(err?.message || "Failed to mark incident.");
+                    }
+                    finally {
+                        setMarkSubmitting(false);
+                    }
+                }}>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block text-[11px] font-medium text-muted-foreground">
+                Category
+                <select value={markCategory} onChange={(e) => setMarkCategory(e.target.value)} className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs text-foreground">
+                  <option value="Medical">Medical</option>
+                  <option value="Trapped">Trapped</option>
+                  <option value="Fire">Fire</option>
+                  <option value="Flood">Flood</option>
+                  <option value="Accident">Accident</option>
+                  <option value="Other">Other</option>
+                </select>
+              </label>
+              <label className="block text-[11px] font-medium text-muted-foreground">
+                Priority
+                <select value={markSeverity} onChange={(e) => setMarkSeverity(e.target.value)} className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs text-foreground">
+                  <option value="Critical">Critical</option>
+                  <option value="High">High</option>
+                  <option value="Medium">Medium</option>
+                </select>
+              </label>
+            </div>
+            <label className="block text-[11px] font-medium text-muted-foreground">
+              Location Label
+              <input type="text" value={markPlace} onChange={(e) => setMarkPlace(e.target.value)} maxLength={180} className="mt-1 w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground"/>
+            </label>
+            <label className="block text-[11px] font-medium text-muted-foreground">
+              Incident Details
+              <textarea value={markDescription} onChange={(e) => setMarkDescription(e.target.value)} rows={2} placeholder="Describe the emergency or hazard..." className="mt-1 w-full rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground"/>
+            </label>
+            {markError && <p className="text-xs text-urgent">{markError}</p>}
+            <div className="flex justify-end gap-2 pt-1">
+              <button type="button" disabled={markSubmitting} onClick={() => {
+                        setPendingIncidentCoords(null);
+                        setIsMarkIncidentMode(false);
+                        setMarkError(null);
+                    }} className="rounded-md border border-border px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-muted">
+                Cancel
+              </button>
+              <button type="submit" disabled={markSubmitting} className="rounded-md bg-urgent px-3 py-1.5 text-xs font-semibold text-white hover:bg-urgent/90 disabled:opacity-50">
+                {markSubmitting ? "Marking..." : "Save Incident"}
+              </button>
+            </div>
+          </form>
+        </div>)}
     </div>);
 };
