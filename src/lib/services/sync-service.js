@@ -3,6 +3,7 @@ import { auth, db, isFirebaseConfigured } from "../firebase";
 import { getLocalDb } from "../db/dexie-db";
 import { NOTIFICATION_EVENTS, createNotificationIdempotent } from "./notification-service";
 let isSyncing = false;
+let activeFlushPromise = null;
 let listenersInitialized = false;
 /**
  * Enqueue a mutation into the local IndexedDB Outbox
@@ -36,22 +37,32 @@ export async function enqueueOutboxItem(actionType, collection, docId, payload) 
  * Flush all queued outbox items to Cloud Firestore with strict Firestore rules parity
  */
 export async function flushOutbox() {
+    if (activeFlushPromise)
+        return activeFlushPromise;
+    activeFlushPromise = runFlushOutbox().finally(() => {
+        activeFlushPromise = null;
+    });
+    return activeFlushPromise;
+}
+
+async function runFlushOutbox() {
     if (isSyncing)
-        return { processed: 0, failed: 0 };
+        return { processed: 0, failed: 0, lastError: null };
     const localDb = getLocalDb();
     if (!localDb)
-        return { processed: 0, failed: 0 };
+        return { processed: 0, failed: 0, lastError: null };
     if (!isFirebaseConfigured || !db) {
         // Running in offline/preview mode without cloud credentials
-        return { processed: 0, failed: 0 };
+        return { processed: 0, failed: 0, lastError: null };
     }
     if (typeof navigator !== "undefined" && !navigator.onLine) {
         // Explicitly offline
-        return { processed: 0, failed: 0 };
+        return { processed: 0, failed: 0, lastError: null };
     }
     isSyncing = true;
     let processed = 0;
     let failed = 0;
+    let lastError = null;
     try {
         const queue = await localDb.outbox.orderBy("createdAt").toArray();
         for (const item of queue) {
@@ -90,23 +101,39 @@ export async function flushOutbox() {
                     catch {
                         // Proceed to setDoc when document does not exist yet
                     }
-                    // Strict whitelist matching firestore.rules isValidIncident()
+                    // Strict whitelist & field length bounds matching firestore.rules isValidIncident()
+                    const rawPlace = String(commitPayload.place || commitPayload.location?.addressLabel || "Vijayawada, NTR District, Andhra Pradesh").trim();
+                    const rawCreatorName = commitPayload.creatorName ? String(commitPayload.creatorName) : (commitPayload.reporterNameSnapshot ? String(commitPayload.reporterNameSnapshot) : (auth.currentUser.displayName || null));
+                    const rawCreatorPhone = commitPayload.creatorPhone ? String(commitPayload.creatorPhone) : (commitPayload.reporterContact ? String(commitPayload.reporterContact) : null);
                     commitPayload = {
-                        id: item.docId,
-                        type: String(commitPayload.type || commitPayload.category || "Medical"),
-                        place: String(commitPayload.place || commitPayload.location?.addressLabel || "Vijayawada, NTR District, Andhra Pradesh"),
-                        description: commitPayload.description ? String(commitPayload.description) : null,
+                        id: String(item.docId).slice(0, 64),
+                        type: String(commitPayload.type || commitPayload.category || "Medical").slice(0, 50),
+                        place: (rawPlace || "Coordinates Unavailable").slice(0, 200),
+                        description: commitPayload.description ? String(commitPayload.description).slice(0, 2000) : null,
                         status: "Waiting for connection",
-                        priority: String(commitPayload.priority || commitPayload.severity || "High"),
+                        priority: String(commitPayload.priority || commitPayload.severity || "High").slice(0, 30),
                         createdBy: currentUid,
-                        creatorName: commitPayload.creatorName ? String(commitPayload.creatorName) : (commitPayload.reporterNameSnapshot ? String(commitPayload.reporterNameSnapshot) : (auth.currentUser.displayName || null)),
-                        creatorPhone: commitPayload.creatorPhone ? String(commitPayload.creatorPhone) : (commitPayload.reporterContact ? String(commitPayload.reporterContact) : null),
-                        assignedResponderId: commitPayload.assignedResponderId ? String(commitPayload.assignedResponderId) : (Array.isArray(commitPayload.assignedResponderIds) && commitPayload.assignedResponderIds.length > 0 ? String(commitPayload.assignedResponderIds[0]) : null),
-                        notes: commitPayload.notes ? String(commitPayload.notes) : null,
+                        creatorName: rawCreatorName ? rawCreatorName.slice(0, 100) : null,
+                        creatorPhone: rawCreatorPhone ? rawCreatorPhone.slice(0, 30) : null,
+                        assignedResponderId: commitPayload.assignedResponderId ? String(commitPayload.assignedResponderId).slice(0, 128) : (Array.isArray(commitPayload.assignedResponderIds) && commitPayload.assignedResponderIds.length > 0 ? String(commitPayload.assignedResponderIds[0]).slice(0, 128) : null),
+                        notes: commitPayload.notes ? String(commitPayload.notes).slice(0, 2000) : null,
                         createdAt: serverTimestamp(),
                         updatedAt: serverTimestamp(),
                     };
-                    await setDoc(docRef, commitPayload);
+                    try {
+                        await setDoc(docRef, commitPayload);
+                    }
+                    catch (writeErr) {
+                        const msg = writeErr instanceof Error ? writeErr.message : String(writeErr);
+                        if (msg.includes("permission-denied") && typeof auth.currentUser?.getIdToken === "function") {
+                            // Force-refresh ID token once in case email_verified claim was just updated
+                            await auth.currentUser.getIdToken(true);
+                            await setDoc(docRef, commitPayload);
+                        }
+                        else {
+                            throw writeErr;
+                        }
+                    }
                 }
                 else if (item.actionType === "UPDATE_INCIDENT_STATUS") {
                     const updates = {
@@ -183,6 +210,7 @@ export async function flushOutbox() {
                 failed++;
                 console.warn(`[SyncService] Failed to sync outbox item ${item.id}:`, err);
                 const errMsg = err instanceof Error ? err.message : String(err);
+                lastError = errMsg;
                 await localDb.outbox.update(item.id, {
                     attempts: item.attempts + 1,
                     lastAttemptAt: new Date().toISOString(),
@@ -212,7 +240,7 @@ export async function flushOutbox() {
     finally {
         isSyncing = false;
     }
-    return { processed, failed };
+    return { processed, failed, lastError };
 }
 /**
  * Get the count of pending outbox items waiting for cloud sync

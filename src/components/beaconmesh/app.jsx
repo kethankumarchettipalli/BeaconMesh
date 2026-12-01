@@ -881,8 +881,9 @@ function DashboardContent({ path, role, incidents, setIncidents, rawIncidents = 
       if (typeof navigator !== "undefined" && navigator.onLine && user?.uid) {
         const syncRes = await flushOutbox();
         if (syncRes.failed > 0) {
-          setIncidents((prev) => prev.map((item) => (item.id === record.id ? { ...item, syncStatus: "SYNC_FAILED", syncError: "Cloud sync failed; queued for retry." } : item)));
-          setMessage(`Report ${record.id} saved on device, but Cloud sync failed. It will retry automatically.`);
+          const errDetail = syncRes.lastError || "Cloud sync failed; queued for retry.";
+          setIncidents((prev) => prev.map((item) => (item.id === record.id ? { ...item, syncStatus: "SYNC_FAILED", syncError: errDetail } : item)));
+          setMessage(`Report ${record.id} saved on device, but Cloud sync failed (${errDetail}).`);
         }
         else {
           setIncidents((prev) => prev.map((item) => (item.id === record.id ? { ...item, syncStatus: "SYNCED", status: "Waiting for connection", syncError: null } : item)));
@@ -924,7 +925,7 @@ function DashboardContent({ path, role, incidents, setIncidents, rawIncidents = 
         actorUid: user?.uid,
         actorRole: "COMMAND",
         details: notesText ? `${canonicalStatus}: ${notesText}` : `Command updated status to ${canonicalStatus}`,
-      }).catch(() => {});
+      }).catch(() => { });
       setIncidents(incidents.map((item) => (item.id === selected.id ? { ...item, status: canonicalStatus } : item)));
       setSelected({ ...selected, status: canonicalStatus });
       setMessage(`${selected.id} updated to ${canonicalStatus}.`);
@@ -1889,9 +1890,8 @@ function DashboardContent({ path, role, incidents, setIncidents, rawIncidents = 
                 key={m.id}
                 type="button"
                 onClick={() => setSelectedSimMsgId(m.id)}
-                className={`grid w-full grid-cols-1 gap-2 px-4 py-3.5 text-left transition-colors hover:bg-muted/40 sm:grid-cols-[1.1fr_1.2fr_auto_auto] sm:items-center ${
-                  selectedSimMsg?.id === m.id ? "bg-signal/5 border-l-2 border-l-signal" : ""
-                }`}
+                className={`grid w-full grid-cols-1 gap-2 px-4 py-3.5 text-left transition-colors hover:bg-muted/40 sm:grid-cols-[1.1fr_1.2fr_auto_auto] sm:items-center ${selectedSimMsg?.id === m.id ? "bg-signal/5 border-l-2 border-l-signal" : ""
+                  }`}
               >
                 <span className="font-mono text-xs font-semibold text-signal">{m.id}</span>
                 <span className="text-xs text-foreground">
@@ -1980,8 +1980,8 @@ function DashboardContent({ path, role, incidents, setIncidents, rawIncidents = 
           aria-selected={usersTab === "directory"}
           onClick={() => setUsersTab("directory")}
           className={`flex items-center gap-2 border-b-2 px-3 py-2.5 text-sm font-medium transition-colors sm:px-4 ${usersTab === "directory"
-              ? "border-primary text-primary font-semibold"
-              : "border-transparent text-muted-foreground hover:text-foreground"
+            ? "border-primary text-primary font-semibold"
+            : "border-transparent text-muted-foreground hover:text-foreground"
             }`}
         >
           <Users className="h-4 w-4" />
@@ -1996,8 +1996,8 @@ function DashboardContent({ path, role, incidents, setIncidents, rawIncidents = 
           aria-selected={usersTab === "applications"}
           onClick={() => setUsersTab("applications")}
           className={`flex items-center gap-2 border-b-2 px-3 py-2.5 text-sm font-medium transition-colors sm:px-4 ${usersTab === "applications"
-              ? "border-primary text-primary font-semibold"
-              : "border-transparent text-muted-foreground hover:text-foreground"
+            ? "border-primary text-primary font-semibold"
+            : "border-transparent text-muted-foreground hover:text-foreground"
             }`}
         >
           <UserCheck className="h-4 w-4" />
@@ -2017,8 +2017,8 @@ function DashboardContent({ path, role, incidents, setIncidents, rawIncidents = 
             aria-selected={usersTab === "provision"}
             onClick={() => setUsersTab("provision")}
             className={`flex items-center gap-2 border-b-2 px-3 py-2.5 text-sm font-medium transition-colors sm:px-4 ${usersTab === "provision"
-                ? "border-primary text-primary font-semibold"
-                : "border-transparent text-muted-foreground hover:text-foreground"
+              ? "border-primary text-primary font-semibold"
+              : "border-transparent text-muted-foreground hover:text-foreground"
               }`}
           >
             <Shield className="h-4 w-4" />
@@ -2032,8 +2032,8 @@ function DashboardContent({ path, role, incidents, setIncidents, rawIncidents = 
         <div
           role="alert"
           className={`flex items-center justify-between rounded-lg border p-4 text-sm ${reviewFeedback.type === "success"
-              ? "border-safe/30 bg-safe/10 text-safe"
-              : "border-urgent/30 bg-urgent/10 text-urgent"
+            ? "border-safe/30 bg-safe/10 text-safe"
+            : "border-urgent/30 bg-urgent/10 text-urgent"
             }`}
         >
           <div className="flex items-center gap-2">
@@ -2265,13 +2265,13 @@ function DashboardContent({ path, role, incidents, setIncidents, rawIncidents = 
                       : "Command Operations / Coordinator");
                   const formattedDate = rev.reviewedAtIso
                     ? new Intl.DateTimeFormat("en-GB", {
-                        day: "2-digit",
-                        month: "short",
-                        year: "numeric",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                        hour12: true,
-                      }).format(new Date(rev.reviewedAtIso))
+                      day: "2-digit",
+                      month: "short",
+                      year: "numeric",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                      hour12: true,
+                    }).format(new Date(rev.reviewedAtIso))
                     : "Just now";
                   return (
                     <div
@@ -2363,11 +2363,10 @@ function DashboardContent({ path, role, incidents, setIncidents, rawIncidents = 
                         setProvResult(null);
                         setReviewFeedback(null);
                       }}
-                      className={`flex min-h-[104px] flex-col items-start justify-between rounded-lg border p-3.5 text-left transition-all cursor-pointer ${
-                        isSelected
+                      className={`flex min-h-[104px] flex-col items-start justify-between rounded-lg border p-3.5 text-left transition-all cursor-pointer ${isSelected
                           ? "border-signal bg-signal/10 ring-1 ring-signal/40 shadow-sm"
                           : "border-border bg-background hover:bg-muted/60"
-                      }`}
+                        }`}
                     >
                       <div className="flex w-full items-center justify-between gap-2">
                         <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-foreground">
@@ -2578,87 +2577,87 @@ function DashboardContent({ path, role, incidents, setIncidents, rawIncidents = 
                   const isExpired = inv.status === "PENDING" && inv.expiresAtIso && new Date(inv.expiresAtIso).getTime() <= Date.now();
                   const displayStatus = isExpired ? "EXPIRED" : inv.status;
                   return (
-                  <div
-                    key={inv.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-3.5 text-xs"
-                  >
-                    <div className="space-y-0.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold text-foreground">{inv.fullName}</span>
-                        <Pill tone={displayStatus === "PENDING" ? "warn" : displayStatus === "CLAIMED" ? "good" : "neutral"}>
-                          {displayStatus}
-                        </Pill>
-                        <Pill tone="neutral">{inv.targetCommandLevel || inv.targetResponderSubtype || inv.targetRole}</Pill>
+                    <div
+                      key={inv.id}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-3.5 text-xs"
+                    >
+                      <div className="space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-foreground">{inv.fullName}</span>
+                          <Pill tone={displayStatus === "PENDING" ? "warn" : displayStatus === "CLAIMED" ? "good" : "neutral"}>
+                            {displayStatus}
+                          </Pill>
+                          <Pill tone="neutral">{inv.targetCommandLevel || inv.targetResponderSubtype || inv.targetRole}</Pill>
+                        </div>
+                        <p className="text-muted-foreground">
+                          {inv.email} · {inv.targetUnit || inv.targetCommandLevel || "Personnel"} · Invited by {inv.invitedByName}
+                        </p>
                       </div>
-                      <p className="text-muted-foreground">
-                        {inv.email} · {inv.targetUnit || inv.targetCommandLevel || "Personnel"} · Invited by {inv.invitedByName}
-                      </p>
-                    </div>
-                    {inv.status === "PENDING" && !isExpired && (
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          disabled={resendingInviteId === inv.id}
-                          onClick={async () => {
-                            setResendingInviteId(inv.id);
-                            try {
-                              const resendRes = await sendPersonnelInvitationEmail({
-                                invitationId: inv.id,
-                                isResend: true,
-                              });
-                              if (resendRes.ok) {
-                                setReviewFeedback({
-                                  type: "success",
-                                  text: `Invitation email accepted for delivery to ${inv.email}.`,
+                      {inv.status === "PENDING" && !isExpired && (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={resendingInviteId === inv.id}
+                            onClick={async () => {
+                              setResendingInviteId(inv.id);
+                              try {
+                                const resendRes = await sendPersonnelInvitationEmail({
+                                  invitationId: inv.id,
+                                  isResend: true,
                                 });
-                              } else {
-                                setReviewFeedback({
-                                  type: "error",
-                                  text: `Resend failed for ${inv.email}: ${resendRes.error}`,
-                                });
+                                if (resendRes.ok) {
+                                  setReviewFeedback({
+                                    type: "success",
+                                    text: `Invitation email accepted for delivery to ${inv.email}.`,
+                                  });
+                                } else {
+                                  setReviewFeedback({
+                                    type: "error",
+                                    text: `Resend failed for ${inv.email}: ${resendRes.error}`,
+                                  });
+                                }
+                              } finally {
+                                setResendingInviteId(null);
                               }
-                            } finally {
-                              setResendingInviteId(null);
-                            }
-                          }}
-                        >
-                          {resendingInviteId === inv.id ? "Sending..." : "Resend Email"}
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() => {
-                            const url = buildInvitationUrl(inv.id, inv.email);
-                            if (navigator.clipboard) {
-                              void navigator.clipboard.writeText(url);
-                              setReviewFeedback({ type: "success", text: `Copied invite link for ${inv.email}.` });
-                            }
-                          }}
-                        >
-                          Copy Link
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={async () => {
-                            try {
-                              await revokePersonnelInvitation(inv.id);
-                              setReviewFeedback({ type: "success", text: `Revoked invitation for ${inv.email}.` });
-                              await refreshUsersAndApplications();
-                            } catch (err) {
-                              setReviewFeedback({ type: "error", text: err?.message || "Failed to revoke invitation." });
-                            }
-                          }}
-                        >
-                          Revoke
-                        </Button>
-                      </div>
-                    )}
-                  </div>
+                            }}
+                          >
+                            {resendingInviteId === inv.id ? "Sending..." : "Resend Email"}
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              const url = buildInvitationUrl(inv.id, inv.email);
+                              if (navigator.clipboard) {
+                                void navigator.clipboard.writeText(url);
+                                setReviewFeedback({ type: "success", text: `Copied invite link for ${inv.email}.` });
+                              }
+                            }}
+                          >
+                            Copy Link
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={async () => {
+                              try {
+                                await revokePersonnelInvitation(inv.id);
+                                setReviewFeedback({ type: "success", text: `Revoked invitation for ${inv.email}.` });
+                                await refreshUsersAndApplications();
+                              } catch (err) {
+                                setReviewFeedback({ type: "error", text: err?.message || "Failed to revoke invitation." });
+                              }
+                            }}
+                          >
+                            Revoke
+                          </Button>
+                        </div>
+                      )}
+                    </div>
                   );
                 })}
               </div>
@@ -3831,10 +3830,10 @@ function IncidentDialog({ incident, onClose, onStatus, onAssign, onCloseIncident
   const [declineNote, setDeclineNote] = useState("");
 
   useEffect(() => {
-    const unsubTimeline = subscribeToIncidentTimeline(incident.id, setTimelineEvents, () => {});
+    const unsubTimeline = subscribeToIncidentTimeline(incident.id, setTimelineEvents, () => { });
     let unsubAsg = null;
     if (isCommand) {
-      unsubAsg = subscribeToIncidentAssignments(incident.id, setIncidentAssignments, () => {});
+      unsubAsg = subscribeToIncidentAssignments(incident.id, setIncidentAssignments, () => { });
     }
     return () => {
       if (typeof unsubTimeline === "function") unsubTimeline();
@@ -3853,8 +3852,8 @@ function IncidentDialog({ incident, onClose, onStatus, onAssign, onCloseIncident
 
   const isAssignedResponder = Boolean(
     viewerRole === "RESPONDER" &&
-      viewerUid &&
-      (incident.assignedResponderId === viewerUid || incident.assignedResponderIds?.includes(viewerUid))
+    viewerUid &&
+    (incident.assignedResponderId === viewerUid || incident.assignedResponderIds?.includes(viewerUid))
   );
   const myAsg = isAssignedResponder
     ? assignments.find((a) => a.incidentId === incident.id && a.status === "ACTIVE")
